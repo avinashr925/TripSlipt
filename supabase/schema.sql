@@ -201,6 +201,10 @@ begin
   return jsonb_build_object('id', v_id, 'version', v_new_version);
 end $$;
 
+revoke all on all tables in schema public from public, anon, authenticated;
+grant all on table trips, members, stops, expenses, expense_shares, activity_log to service_role;
+grant usage, select on sequence activity_log_id_seq to service_role;
+
 revoke all on function ts_insert_stop(uuid, uuid, text, double precision, double precision, timestamptz, timestamptz, integer, text) from public, anon, authenticated;
 revoke all on function ts_move_stop(uuid, uuid, uuid) from public, anon, authenticated;
 revoke all on function ts_save_expense(jsonb) from public, anon, authenticated;

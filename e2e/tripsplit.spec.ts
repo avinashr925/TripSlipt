@@ -63,11 +63,11 @@ test.describe("TripSplit E2E (core, edge cases E1-E9, multi-user sync, responsiv
 
   test("bad join code and unauthorized trip access show friendly error states", async ({ page }) => {
     await page.goto("/join/NOPE99");
-    await expect(page.getByRole("alert")).toContainText(/No trip found/i);
+    await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toContainText(/No trip found/i);
     await expect(page.getByRole("link", { name: /Back to home/i })).toBeVisible();
 
     await page.goto("/trip/00000000-0000-0000-0000-000000000000");
-    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toBeVisible();
     await expect(page.getByRole("link", { name: /Back to home/i })).toBeVisible();
   });
 
