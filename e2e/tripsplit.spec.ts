@@ -209,19 +209,27 @@ test.describe("TripSplit E2E (core, edge cases E1-E9, multi-user sync, responsiv
     await expect(aman.getByRole("dialog")).toBeHidden();
     await expect(aman.getByRole("button", { name: /Museum Aman\+Neha/i })).toBeVisible();
 
-    // 6. E2: Admin marks Riya as left 1 hour ago, then checks an expense dated now greys out Riya
+    // 6. E2 + R4: Admin marks Riya as left, verifies Riya is excluded from later expenses, then reactivates Riya
     await aman.getByRole("button", { name: "People" }).click();
     const riyaRow = aman.locator("li", { hasText: "Riya" });
     await riyaRow.getByRole("button", { name: "Manage" }).click();
-    const oneHourAgo = new Date(now.getTime() - 3600_000);
-    await aman.locator('input[type="datetime-local"]').first().fill(formatLocalInput(oneHourAgo));
+    const leaveAt = new Date(now.getTime() + 120_000);
+    const afterLeave = new Date(now.getTime() + 300_000);
+    await aman.locator('input[type="datetime-local"]').first().fill(formatLocalInput(leaveAt));
     await aman.getByRole("button", { name: "Mark as left" }).click();
     await expect(aman.getByRole("button", { name: "Mark active again" })).toBeVisible();
     await aman.getByRole("dialog").getByRole("button", { name: "Close" }).click();
 
     await aman.getByRole("button", { name: "Expenses" }).click();
     await aman.getByRole("button", { name: "Add expense" }).click();
+    await aman.getByLabel(/Date & time/i).fill(formatLocalInput(afterLeave));
     await expect(aman.locator("li", { hasText: "Riya" }).getByText(/Left before this date/i)).toBeVisible();
+    await aman.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+
+    await aman.getByRole("button", { name: "People" }).click();
+    await aman.locator("li", { hasText: "Riya" }).getByRole("button", { name: "Manage" }).click();
+    await aman.getByRole("button", { name: "Mark active again" }).click();
+    await expect(aman.getByRole("button", { name: "Mark active again" })).toBeHidden();
     await aman.getByRole("dialog").getByRole("button", { name: "Close" }).click();
 
     // 7. Close trip -> locks UI & server writes, then Reopen
