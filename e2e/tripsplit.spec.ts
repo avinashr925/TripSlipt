@@ -1,0 +1,300 @@
+import { expect, test, type Page } from "@playwright/test";
+
+function formatLocalInput(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function dateOnly(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+async function assertNoHorizontalScroll(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  expect(overflow).toBe(false);
+}
+
+test.describe("TripSplit E2E (core, edge cases E1-E9, multi-user sync, responsive)", () => {
+  test("health endpoint and one-click Rajasthan demo trip work at mobile (390px) and desktop (1280px)", async ({ browser, request }) => {
+    const health = await request.get("/api/health");
+    expect(health.status()).toBe(200);
+    const body = await health.json();
+    expect(body.ok).toBe(true);
+
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await ctx.newPage();
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: /TripSplit/i })).toBeVisible();
+    await assertNoHorizontalScroll(page);
+
+    // 360px check (R25)
+    await page.setViewportSize({ width: 360, height: 800 });
+    await assertNoHorizontalScroll(page);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: /Try the Rajasthan demo trip/i }).click();
+    await page.waitForURL(/\/trip\/[0-9a-f-]+/);
+    await expect(page.getByText("Rajasthan Trip (Demo)")).toBeVisible();
+    await assertNoHorizontalScroll(page);
+
+    // Verify all 5 stops including mid-inserted Ajmer
+    for (const stop of ["Delhi", "Jaipur", "Ajmer", "Pushkar", "Udaipur"]) {
+      await expect(page.getByRole("heading", { name: stop })).toBeVisible();
+    }
+
+    // Check Map tab renders cleanly
+    await page.getByRole("button", { name: "Map" }).click();
+    await expect(page.locator(".leaflet-container")).toBeVisible();
+    await page.getByRole("button", { name: "List" }).click();
+
+    // Check Expenses, Balances, People, Summary tabs at 390px and 1280px
+    for (const tab of ["Expenses", "Balances", "People", "Summary"] as const) {
+      await page.getByRole("button", { name: tab }).click();
+      await assertNoHorizontalScroll(page);
+    }
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await assertNoHorizontalScroll(page);
+    await expect(page.getByText("Spending by category")).toBeVisible();
+    await expect(page.getByText("Day-wise spending")).toBeVisible();
+    await expect(page.getByText("Paid vs consumed")).toBeVisible();
+    await ctx.close();
+  });
+
+  test("bad join code and unauthorized trip access show friendly error states", async ({ page }) => {
+    await page.goto("/join/NOPE99");
+    await expect(page.getByRole("alert")).toContainText(/No trip found/i);
+    await expect(page.getByRole("link", { name: /Back to home/i })).toBeVisible();
+
+    await page.goto("/trip/00000000-0000-0000-0000-000000000000");
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(page.getByRole("link", { name: /Back to home/i })).toBeVisible();
+  });
+
+  test("multi-user trip: route E8-E9, concurrent conflict E7, late joiner E1, early leaver E2, odd split E5, close/reopen lock", async ({ browser }) => {
+    const ctxAman = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const ctxRiya = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const ctxNeha = await browser.newContext({ viewport: { width: 390, height: 844 } });
+
+    const aman = await ctxAman.newPage();
+    const riya = await ctxRiya.newPage();
+    const neha = await ctxNeha.newPage();
+
+    const now = new Date();
+    const fiveDaysAgo = new Date(now.getTime() - 5 * 86400000);
+    const tomorrow = new Date(now.getTime() + 86400000);
+
+    // 1. Aman creates trip
+    await aman.goto("/");
+    await aman.getByRole("button", { name: /Create a trip/i }).click();
+    await aman.getByLabel("Trip name").fill("E2E Rajasthan");
+    await aman.getByLabel("From").fill("Delhi");
+    await aman.getByLabel("To").fill("Udaipur");
+    await aman.getByLabel("Start date").fill(dateOnly(fiveDaysAgo));
+    await aman.getByLabel("End date").fill(dateOnly(tomorrow));
+    await aman.getByLabel("Your name").fill("Aman");
+    await aman.getByRole("dialog").getByRole("button", { name: "Create trip" }).click();
+    await aman.waitForURL(/\/trip\/[0-9a-f-]+/);
+    const tripUrl = aman.url();
+
+    // Get join code from People tab
+    await aman.getByRole("button", { name: "People" }).click();
+    const codeText = (await aman.locator("div.font-mono").first().innerText()).trim();
+    expect(codeText).toMatch(/^[A-Z0-9]{6}$/);
+
+    // 2. Riya joins via /join/CODE (early member)
+    await riya.goto(`/join/${codeText}`);
+    await expect(riya.getByText("E2E Rajasthan")).toBeVisible();
+    await riya.getByLabel(/Your name/i).fill("Riya");
+    await riya.getByRole("button", { name: "Join trip" }).click();
+    await riya.waitForURL(tripUrl);
+
+    // Aman switches to Route tab and waits for Riya in People? Let's do Route first!
+    await aman.getByRole("button", { name: "Route" }).click();
+    await riya.getByRole("button", { name: "Route" }).click();
+
+    // Aman adds Jaipur after Delhi
+    await aman.getByRole("button", { name: "Add a stop between Delhi and Udaipur" }).click();
+    await aman.getByLabel("Place").fill("Jaipur");
+    await aman.getByRole("dialog").getByRole("button", { name: "Add stop" }).click();
+    await expect(aman.getByRole("heading", { name: "Jaipur" })).toBeVisible();
+
+    // Aman changes Delhi -> Jaipur travel mode to Train (E9)
+    await aman.getByRole("group", { name: "Travel mode from Delhi" }).getByRole("button", { name: "Train" }).click();
+    await expect(aman.getByRole("group", { name: "Travel mode from Delhi" }).getByRole("button", { name: "Train" })).toHaveAttribute("aria-pressed", "true");
+
+    // Aman inserts Ajmer between Jaipur and Udaipur (E8)
+    await aman.getByRole("button", { name: "Add a stop between Jaipur and Udaipur" }).click();
+    await aman.getByLabel("Place").fill("Ajmer");
+    await aman.getByRole("dialog").getByRole("button", { name: "Add stop" }).click();
+    await expect(aman.getByRole("heading", { name: "Ajmer" })).toBeVisible();
+
+    // Riya sees Jaipur, Ajmer, and Train mode automatically via polling (no reload) (E8, E9, R6, R11)
+    await expect(riya.getByRole("heading", { name: "Jaipur" })).toBeVisible({ timeout: 10000 });
+    await expect(riya.getByRole("heading", { name: "Ajmer" })).toBeVisible({ timeout: 10000 });
+    await expect(riya.getByRole("group", { name: "Travel mode from Delhi" }).getByRole("button", { name: "Train" })).toHaveAttribute("aria-pressed", "true");
+
+    // Verify order: Delhi -> Jaipur -> Ajmer -> Udaipur
+    const stopOrder = await riya.locator("ol li h3").allInnerTexts();
+    expect(stopOrder).toEqual(["Delhi", "Jaipur", "Ajmer", "Udaipur"]);
+
+    // 3. E7: Simultaneous edits on Jaipur stop trigger optimistic lock conflict while preserving input
+    await aman.getByRole("button", { name: "Edit Jaipur" }).click();
+    await riya.getByRole("button", { name: "Edit Jaipur" }).click();
+
+    await aman.getByLabel("Notes").fill("Aman note");
+    await aman.getByRole("dialog").getByRole("button", { name: "Save changes" }).click();
+    await expect(aman.getByText("Aman note")).toBeVisible();
+
+    await riya.getByLabel("Notes").fill("Riya preserved note");
+    await riya.getByRole("dialog").getByRole("button", { name: "Save changes" }).click();
+    await expect(riya.getByRole("dialog").getByRole("alert")).toContainText(/Someone else just changed this/i);
+    await expect(riya.getByLabel("Notes")).toHaveValue("Riya preserved note");
+    await riya.getByRole("button", { name: /Load the latest version/i }).click();
+    await expect(riya.getByLabel("Notes")).toHaveValue("Aman note");
+    await riya.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+
+    // 4. Add Day 2 expense (before Neha joins!)
+    const twoDaysAgo = new Date(now.getTime() - 2 * 86400000);
+    await aman.getByRole("button", { name: "Expenses" }).click();
+    await aman.getByRole("button", { name: /Add expense/i }).click();
+    await aman.getByLabel(/Amount/i).fill("2000");
+    await aman.getByLabel(/What for/i).fill("Day 2 Dinner");
+    await aman.getByLabel(/Date & time/i).fill(formatLocalInput(twoDaysAgo));
+    await aman.getByRole("dialog").getByRole("button", { name: "Add expense" }).click();
+    await expect(aman.getByText("Day 2 Dinner")).toBeVisible();
+
+    // 5. E1: Neha joins MID-TRIP (now) -> not charged for Day 2 Dinner
+    await neha.goto(`/join/${codeText}`);
+    await neha.getByLabel(/Your name/i).fill("Neha");
+    await neha.getByRole("button", { name: "Join trip" }).click();
+    await neha.waitForURL(tripUrl);
+
+    // Wait for Aman to see Neha in Expenses sheet
+    await aman.getByRole("button", { name: "People" }).click();
+    await expect(aman.getByText("Neha")).toBeVisible({ timeout: 10000 });
+
+    // Aman opens Add expense dated 2 days ago -> Neha must be greyed out ("Joined after this date")
+    await aman.getByRole("button", { name: "Expenses" }).click();
+    await aman.getByRole("button", { name: "Add expense" }).click();
+    await aman.getByLabel(/Date & time/i).fill(formatLocalInput(twoDaysAgo));
+    await expect(aman.getByText(/Joined after this date/i)).toBeVisible();
+    await aman.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+
+    // E5: Add Rs 1000 expense now split among Aman, Riya, Neha -> 333.34, 333.33, 333.33
+    await aman.getByRole("button", { name: "Add expense" }).click();
+    await aman.getByLabel(/Amount/i).fill("1000");
+    await aman.getByLabel(/What for/i).fill("Safari 3-way");
+    await expect(aman.getByRole("dialog")).toContainText(/333\.34/);
+    await expect(aman.getByRole("dialog")).toContainText(/333\.33/);
+    await aman.getByRole("dialog").getByRole("button", { name: "Add expense" }).click();
+    await expect(aman.getByText("Safari 3-way")).toBeVisible();
+
+    // 6. E2: Admin marks Riya as left 1 hour ago, then checks an expense dated now greys out Riya
+    await aman.getByRole("button", { name: "People" }).click();
+    const riyaRow = aman.locator("li", { hasText: "Riya" });
+    await riyaRow.getByRole("button", { name: "Manage" }).click();
+    const oneHourAgo = new Date(now.getTime() - 3600_000);
+    await aman.locator('input[type="datetime-local"]').first().fill(formatLocalInput(oneHourAgo));
+    await aman.getByRole("button", { name: "Mark as left" }).click();
+    await expect(aman.getByRole("button", { name: "Mark active again" })).toBeVisible();
+    await aman.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+
+    await aman.getByRole("button", { name: "Expenses" }).click();
+    await aman.getByRole("button", { name: "Add expense" }).click();
+    await expect(aman.getByText(/Left before this date/i)).toBeVisible();
+    await aman.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+
+    // 7. Close trip -> locks UI & server writes, then Reopen
+    await aman.getByRole("button", { name: "Summary" }).click();
+    await aman.getByRole("button", { name: "Close trip" }).click();
+    await aman.getByRole("button", { name: "Yes, close trip" }).click();
+    await expect(aman.getByText("Trip closed")).toBeVisible();
+    await expect(aman.getByText("Settlement plan")).toBeVisible();
+
+    // Verify closed-trip server enforcement via direct API call from Riya's context
+    const tripId = tripUrl.split("/trip/")[1]!.split("#")[0]!;
+    const closedRes = await ctxRiya.request.post("/api/action", {
+      data: { type: "addStop", tripId, name: "Blocked", afterStopId: null },
+    });
+    expect(closedRes.status()).toBe(409);
+
+    // Reopen works
+    await aman.getByRole("button", { name: "Reopen" }).click();
+    await expect(aman.getByText("Trip in progress")).toBeVisible();
+
+    await ctxAman.close();
+    await ctxRiya.close();
+    await ctxNeha.close();
+  });
+
+  test("circular debts A->B->C->A collapse to zero transfers (E6)", async ({ browser }) => {
+    const ctxA = await browser.newContext();
+    const ctxB = await browser.newContext();
+    const ctxC = await browser.newContext();
+    const a = await ctxA.newPage();
+    const b = await ctxB.newPage();
+    const c = await ctxC.newPage();
+
+    const today = dateOnly(new Date());
+    await a.goto("/");
+    await a.getByRole("button", { name: /Create a trip/i }).click();
+    await a.getByLabel("Trip name").fill("Circle E6");
+    await a.getByLabel("From").fill("A");
+    await a.getByLabel("To").fill("B");
+    await a.getByLabel("Start date").fill(today);
+    await a.getByLabel("End date").fill(today);
+    await a.getByLabel("Your name").fill("Alice");
+    await a.getByRole("dialog").getByRole("button", { name: "Create trip" }).click();
+    await a.waitForURL(/\/trip\/[0-9a-f-]+/);
+    const tripId = a.url().split("/trip/")[1]!.split("#")[0]!;
+
+    await a.getByRole("button", { name: "People" }).click();
+    const code = (await a.locator("div.font-mono").first().innerText()).trim();
+
+    await b.goto(`/join/${code}`);
+    await b.getByLabel(/Your name/i).fill("Bob");
+    await b.getByRole("button", { name: "Join trip" }).click();
+    await b.waitForURL(/\/trip\//);
+
+    await c.goto(`/join/${code}`);
+    await c.getByLabel(/Your name/i).fill("Cara");
+    await c.getByRole("button", { name: "Join trip" }).click();
+    await c.waitForURL(/\/trip\//);
+
+    // Fetch member IDs from state API and create circular 500-rupee exact debts via /api/action
+    const st = await (await ctxA.request.get(`/api/state?tripId=${tripId}`)).json();
+    const members: { id: string; displayName: string }[] = st.data.members;
+    const idOf = (n: string) => members.find((m) => m.displayName === n)!.id;
+    const nowIso = new Date().toISOString();
+
+    for (const [title, payer, ower] of [
+      ["A pays for B", "Alice", "Bob"],
+      ["B pays for C", "Bob", "Cara"],
+      ["C pays for A", "Cara", "Alice"],
+    ] as const) {
+      const r = await ctxA.request.post("/api/action", {
+        data: {
+          type: "saveExpense",
+          tripId,
+          title,
+          amountMinor: 50000,
+          category: "food",
+          splitType: "exact",
+          expenseDate: nowIso,
+          paidBy: idOf(payer),
+          participants: [idOf(ower)],
+          exact: { [idOf(ower)]: 50000 },
+        },
+      });
+      expect(r.status()).toBe(200);
+    }
+
+    await a.getByRole("button", { name: "Balances" }).click();
+    await expect(a.getByText(/Everyone is settled/i)).toBeVisible({ timeout: 10000 });
+
+    await ctxA.close();
+    await ctxB.close();
+    await ctxC.close();
+  });
+});
