@@ -25,12 +25,14 @@ function ExpenseForm({ onClose, state, act, nowMs, editing, startFixed, gone, on
   const [title, setTitle] = useState(editing?.title ?? "");
   const [amountStr, setAmountStr] = useState(editing ? minorToInput(editing.amountMinor) : "");
   const [category, setCategory] = useState<Category>(editing?.category ?? "food");
-  const [dateStr, setDateStr] = useState(() => toLocalInput(editing?.expenseDate ?? nowMs()));
+  const initialDateInput = editing ? toLocalInput(editing.expenseDate) : toLocalInput(Math.ceil(nowMs() / 60000) * 60000);
+  const [dateStr, setDateStr] = useState(initialDateInput);
   const [paidBy, setPaidBy] = useState(editing?.paidBy ?? state.me.memberId);
   const [splitType, setSplitType] = useState<SplitType>(editing?.splitType ?? "equal");
   const [isFixed, setIsFixed] = useState(editing?.isFixed ?? startFixed ?? false);
   const startVersion = useState(editing?.version ?? null)[0];
-  const at = Date.parse(fromLocalInput(dateStr) ?? "") || nowMs();
+  const resolvedIso = editing && dateStr === initialDateInput ? editing.expenseDate : fromLocalInput(dateStr);
+  const at = Date.parse(resolvedIso ?? "") || nowMs();
 
   const eligible = (id: string) => isEligible(timings.find((t) => t.id === id)!, at);
   // unchecked: eligible people the user switched off. overrides: ineligible people an admin switched on.
@@ -84,7 +86,7 @@ function ExpenseForm({ onClose, state, act, nowMs, editing, startFixed, gone, on
     if (splitType === "exact" && remaining !== 0) throw new Error(`Amounts differ from the total by ${formatMoney(Math.abs(remaining), currency)}`);
     const payload: Record<string, unknown> = {
       expenseId: editing?.id ?? null, version: startVersion, title, amountMinor, category, splitType, paidBy, isFixed,
-      expenseDate: fromLocalInput(dateStr), participants,
+      expenseDate: resolvedIso, participants,
       overrideIds: participants.filter((id) => !eligible(id)),
     };
     if (splitType === "exact") payload.exact = Object.fromEntries(participants.map((id) => [id, parseAmountToMinor(exact[id] ?? "") ?? 0]));

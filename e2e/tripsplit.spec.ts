@@ -144,6 +144,7 @@ test.describe("TripSplit E2E (core, edge cases E1-E9, multi-user sync, responsiv
 
     await aman.getByLabel("Notes").fill("Aman note");
     await aman.getByRole("dialog").getByRole("button", { name: "Save changes" }).click();
+    await expect(aman.getByRole("dialog")).toBeHidden();
     await expect(aman.getByText("Aman note")).toBeVisible();
 
     await riya.getByLabel("Notes").fill("Riya preserved note");
@@ -162,7 +163,8 @@ test.describe("TripSplit E2E (core, edge cases E1-E9, multi-user sync, responsiv
     await aman.getByLabel(/What for/i).fill("Day 2 Dinner");
     await aman.getByLabel(/Date & time/i).fill(formatLocalInput(twoDaysAgo));
     await aman.getByRole("dialog").getByRole("button", { name: "Add expense" }).click();
-    await expect(aman.getByText("Day 2 Dinner")).toBeVisible();
+    await expect(aman.getByRole("dialog")).toBeHidden();
+    await expect(aman.getByRole("button", { name: /Day 2 Dinner/i })).toBeVisible();
 
     // 5. E1: Neha joins MID-TRIP (now) -> not charged for Day 2 Dinner
     await neha.goto(`/join/${codeText}`);
@@ -174,21 +176,38 @@ test.describe("TripSplit E2E (core, edge cases E1-E9, multi-user sync, responsiv
     await aman.getByRole("button", { name: "People" }).click();
     await expect(aman.getByText("Neha")).toBeVisible({ timeout: 10000 });
 
-    // Aman opens Add expense dated 2 days ago -> Neha must be greyed out ("Joined after this date")
+    // Aman opens Add expense dated 2 days ago -> Neha must be greyed out ("Joined after this date"), and Admin can override (R14)
     await aman.getByRole("button", { name: "Expenses" }).click();
     await aman.getByRole("button", { name: "Add expense" }).click();
     await aman.getByLabel(/Date & time/i).fill(formatLocalInput(twoDaysAgo));
-    await expect(aman.getByText(/Joined after this date/i)).toBeVisible();
+    await expect(aman.locator("li", { hasText: "Neha" }).getByText(/Joined after this date/i)).toBeVisible();
+    await aman.getByLabel("Include Neha").check();
+    await expect(aman.getByRole("dialog").getByText("Admin override")).toBeVisible();
     await aman.getByRole("dialog").getByRole("button", { name: "Close" }).click();
 
-    // E5: Add Rs 1000 expense now split among Aman, Riya, Neha -> 333.34, 333.33, 333.33
+    // E5 + R13: Add Rs 1000 expense now split among Aman, Riya, Neha -> 333.34, 333.33, 333.33; check Exact mismatch error first
     await aman.getByRole("button", { name: "Add expense" }).click();
     await aman.getByLabel(/Amount/i).fill("1000");
     await aman.getByLabel(/What for/i).fill("Safari 3-way");
+    await aman.getByRole("dialog").getByRole("button", { name: "Exact" }).click();
+    await aman.getByLabel("Amount for Aman").fill("400");
+    await expect(aman.getByRole("dialog")).toContainText(/Left to assign/i);
+    await expect(aman.getByRole("dialog").getByRole("button", { name: "Add expense" })).toBeDisabled();
+    await aman.getByRole("dialog").getByRole("button", { name: "Equal", exact: true }).click();
     await expect(aman.getByRole("dialog")).toContainText(/333\.34/);
     await expect(aman.getByRole("dialog")).toContainText(/333\.33/);
     await aman.getByRole("dialog").getByRole("button", { name: "Add expense" }).click();
-    await expect(aman.getByText("Safari 3-way")).toBeVisible();
+    await expect(aman.getByRole("dialog")).toBeHidden();
+    await expect(aman.getByRole("button", { name: /Safari 3-way/i })).toBeVisible();
+
+    // E3: Expense split among only Aman and Neha (exclude Riya) -> Riya's balance unaffected
+    await aman.getByRole("button", { name: "Add expense" }).click();
+    await aman.getByLabel(/Amount/i).fill("600");
+    await aman.getByLabel(/What for/i).fill("Museum Aman+Neha");
+    await aman.getByLabel("Include Riya").uncheck();
+    await aman.getByRole("dialog").getByRole("button", { name: "Add expense" }).click();
+    await expect(aman.getByRole("dialog")).toBeHidden();
+    await expect(aman.getByRole("button", { name: /Museum Aman\+Neha/i })).toBeVisible();
 
     // 6. E2: Admin marks Riya as left 1 hour ago, then checks an expense dated now greys out Riya
     await aman.getByRole("button", { name: "People" }).click();
@@ -202,7 +221,7 @@ test.describe("TripSplit E2E (core, edge cases E1-E9, multi-user sync, responsiv
 
     await aman.getByRole("button", { name: "Expenses" }).click();
     await aman.getByRole("button", { name: "Add expense" }).click();
-    await expect(aman.getByText(/Left before this date/i)).toBeVisible();
+    await expect(aman.locator("li", { hasText: "Riya" }).getByText(/Left before this date/i)).toBeVisible();
     await aman.getByRole("dialog").getByRole("button", { name: "Close" }).click();
 
     // 7. Close trip -> locks UI & server writes, then Reopen
