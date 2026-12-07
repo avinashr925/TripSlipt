@@ -44,8 +44,11 @@ Verified against production deployment `https://trip-slipt.vercel.app/` (commit 
 | **T1** | Free stack + persistent database | PASS | Next.js + Vercel + Supabase Postgres |
 | **T2** | No keys in repo; `.env.example` provided; secret scan clean | PASS | `.env.example`, `.gitignore`, `git log -p` secret scan clean |
 | **T3** | Deterministic expense/settlement code, never LLM output | PASS | `lib/finance/*` (0 LLM calls in calculations) |
-| **T4** | External API failures handled gracefully | PASS | `/api/geocode` (`degraded: true`), `suggest` (`502`/`503` friendly message verified in Browser) |
+| **T4** | External API failures handled gracefully | PASS | `/api/geocode` (`degraded: true`), `suggest` (`502`/`503` friendly message, automatic Gemini fallback models) |
 | **T5** | Deployment alive + health endpoint verified after final push | PASS | `GET /api/health` returns `200 { ok: true, db: "connected" }` |
 | **T6** | Pre-filled demo trip reachable in one click without login | PASS | `lib/server/demo.ts`, `app/page.tsx`; Playwright Test 1 & Browser check |
 | **T7** | Open-source libraries, boilerplate, and AI assistance declared in README | PASS | `README.md` |
 | **T8** | All extras work on deployed site and are listed in README | PASS | `README.md` + live site verification |
+| **S1** | Signature Feature A: Trip Memories (photos/videos, private bucket, signed URLs, stop filter, timeline/gallery, lightbox) | READY | `supabase/migrations/20261207_memories_and_chat.sql`, `lib/server/memories.ts`, `app/api/memories/*`, `components/MemoriesTab.tsx` |
+| **S2** | Signature Feature B: Trip Chat (persistent, realtime SSE + fallback, system activity messages, pagination) | READY | `supabase/migrations/20261207_memories_and_chat.sql`, `lib/server/chat.ts`, `app/api/chat/*`, `components/ChatTab.tsx` |
+| **AI1** | Repaired Gemini integration & upgraded Trip Intelligence Assistant | PASS | `lib/server/gemini.ts`, `components/RouteTab.tsx`, `tests/gemini.test.ts` & Playwright Test 1 |

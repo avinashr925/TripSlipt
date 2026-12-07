@@ -1,76 +1,126 @@
 # TripSplit
 
-Collaborative group trip planner: multi-stop routes with travel modes, shared expense tracking with late-joiner / early-leaver logic, live balances, and an end-of-trip analysis with a minimised settlement plan.
+Collaborative group trip planner: multi-stop routes with travel modes, shared expense tracking with late-joiner and early-leaver logic, live balances, a private location-aware **Trip Memories** journal, real-time **Trip Chat**, a **Gemini Trip Intelligence Assistant**, and end-of-trip analysis with a minimised settlement plan.
 
-Built solo for the GDG IIT Patna x Hack2Skill 1-day hackathon.
+Built on the GDG IIT Patna × Hack2Skill TripSplit foundation and upgraded for production multi-user collaboration.
 
 - **Live app:** https://trip-slipt.vercel.app/ (click **"Try the Rajasthan demo trip"**, no sign-up)
 - **GitHub repo:** https://github.com/avinashr925/TripSlipt
 - **Requirements traceability:** [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
 - **2-minute demo script:** [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md)
 
+---
+
 ## Features
 
-**Core**
-- Create a trip (name, origin, destination, dates, currency). Invite via link `/join/CODE` or a 6-character code, with copy buttons and a WhatsApp share button.
-- Roles: Admin (members, settings, overrides, close/reopen) and Member. Admin can mark someone left from a chosen time, reactivate them, promote/demote, correct join times, and remove unused members (never the last admin).
-- Route: origin, destination, any number of stops. Add, edit, delete, reorder (up/down), **insert a stop between any two stops** ("stop here" button on every leg). Travel mode per leg (car/cab, bus, train, flight, bike, walk). Arrival/departure, stay duration, notes.
-- Expenses: title, amount, category, date, one payer, split Equal or Exact. Pre-booked "planned costs". Edit/delete (soft delete) with optimistic locking.
-- Live balances (paid, consumed, net) and "who owes whom right now".
-- Close trip: locks expenses, route, and membership on the server and shows total and per-person spend, category donut, zero-filled day-wise bars, paid vs consumed chart/table, and minimised settlement. Admin can reopen.
-- Multi-user sync by polling every 3 s plus on tab focus and reconnect.
+### Core Trip & Expense Workflows
+- **Trip & group management:** Create trips with name, origin, destination, dates, and currency (`INR`, `USD`, `EUR`, `GBP`, `AED`, `SGD`, `THB`). Invite via shareable `/join/CODE` link or 6-character join code, with copy and WhatsApp share actions.
+- **Roles & membership lifecycle:** Admin and Member roles. Server records exact `joined_at` timestamps when joining ongoing trips. Admins can mark members as left from a chosen time, reactivate them, promote/demote roles, correct join times, and remove unused members (never the last admin).
+- **Multi-stop route planning:** Origin, destination, and unlimited intermediate stops. Add, edit, delete, reorder (up/down), and **insert a stop between any two legs** ("stop here" button). Per-leg travel modes (`car_cab`, `bus`, `train`, `flight`, `bike`, `walk`), arrival/departure times, stay duration, notes, and Leaflet + OpenStreetMap visualization.
+- **Expense management:** Title, amount, category (`stay`, `food`, `transport`, `activities`, `shopping`, `other`), date/time, payer, Equal or Exact split, pre-booked/planned flag, optimistic locking (`version`), and soft delete.
+- **Balances & settlement:** Running paid/consumed/net balances, "who owes whom right now", circular debt collapse, minimum-transaction settlement plan, category donut, zero-filled day-wise spending bars, paid-vs-consumed breakdown, UPI deep links, WhatsApp summary share, Print/PDF, and CSV export. Admin can close/reopen trips (enforced on server).
 
-**Extras (verified on the deployed site)**
-- One-click **Rajasthan demo trip** reproducing the problem statement's scenario.
-- **Route map** (Leaflet + OpenStreetMap), legs colour-coded by travel mode; place search via Nominatim with graceful fallback.
-- **UPI pay links**, **WhatsApp settlement share**, print/PDF view, CSV export, activity feed, offline/reconnect banner.
-- **AI suggestions per stop** (optional, cached, server-side via Gemini when `GEMINI_API_KEY` is configured; falls back gracefully with a friendly message when unconfigured or unavailable, with zero impact on core flows or calculations).
+### Signature Feature A — Trip Memories
+- **Shared digital travel journal:** Dedicated **Memories** tab inside every trip (open or closed).
+- **Photos & videos:** Multi-file upload (photos up to 15 MB, videos up to 50 MB), mobile camera/gallery selection, client-side thumbnail generation for fast gallery/timeline loading, real per-file upload progress bars, and retry on failed uploads.
+- **Location-aware filtering:** Associate each photo or video with any route stop (e.g. Delhi, Jaipur, Pushkar, Udaipur) and filter memories by stop with per-stop counts.
+- **Timeline & Gallery views:** Chronological day-grouped journal timeline and responsive grid gallery, plus a keyboard-accessible Lightbox viewer with image zoom-fit, HTML5 video playback, caption/stop editing, pagination, and uploader/admin delete authorization.
+- **Private storage security:** Stored in a private Supabase Storage bucket (`trip-memories`) with short-lived signed upload and signed read URLs issued strictly after server-side trip membership verification.
 
-## Tech stack & libraries
+### Signature Feature B — Trip Chat
+- **Persistent group chat:** Dedicated **Chat** tab for every trip with sender avatar, name, timestamps, pagination ("Load earlier messages"), auto-scroll, and "New messages" jump control.
+- **Real-time synchronization:** Server-Sent Events (`/api/chat/stream`) backed by Supabase Realtime (`postgres_changes` on `trip_messages`) with automatic reconnection and polling catch-up fallback so messages stay synchronized without exposing database credentials to the browser.
+- **Trip-aware system updates:** Automatic system messages in chat when a member joins or leaves, a stop is added/updated/removed, an expense is added/edited, a memory is shared, or a trip is closed/reopened — with clickable tab shortcuts.
 
-- **Framework:** Next.js 16 (App Router), React 19, TypeScript (scaffolded with `create-next-app`)
-- **Styling & Icons:** Tailwind CSS v4, `lucide-react`
-- **Database:** Supabase Postgres (`@supabase/supabase-js`, server-side service-role access only, RLS enabled with zero public policies)
-- **Charts & Maps:** Recharts, Leaflet, `react-leaflet` (OpenStreetMap + Nominatim)
-- **Testing:** Vitest (unit, golden, and property tests), Playwright (`@playwright/test` multi-context E2E)
+### Gemini Trip Intelligence Assistant
+- **Per-stop travel assistant:** Powered server-side by Google Gemini (`GEMINI_API_KEY`, default `gemini-3.5-flash-lite` with automatic model fallback on transient `404`/`429`/`503`).
+- **Contextual guidance:** Recommends nearby attractions, local food, group activities, realistic visit durations, quieter alternatives, daily itinerary steps, and transit tips based on neighboring stops and travel modes.
+- **Cached & resilient:** Cached in `stops.suggestions` JSONB with a manual Refresh button; strict JSON parsing/sanitization; graceful fallback when API is unconfigured or unavailable. Never used in financial math.
+
+---
+
+## Tech Stack & Architecture
+
+- **Frontend:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, `lucide-react`, Recharts, Leaflet / `react-leaflet`
+- **Backend & Database:** Next.js Route Handlers, Supabase PostgreSQL + Supabase Storage + Supabase Realtime (`@supabase/supabase-js` via server-only `SUPABASE_SERVICE_ROLE_KEY`)
+- **AI:** Google Gemini API (`generativelanguage.googleapis.com/v1beta`, server-only)
+- **Testing:** Vitest (unit, golden, property, validation, AI, memories & chat tests) + Playwright (multi-context mobile & desktop E2E)
 - **Hosting:** Vercel
 
-## Setup
+### Architecture & Security Design
+- **Zero direct browser-to-Supabase access:** All reads, writes, signed URL generation, and real-time streams go through Next.js API routes (`/api/*`) using `SUPABASE_SERVICE_ROLE_KEY`.
+- **Row-Level Security:** RLS is enabled on all tables (`trips`, `members`, `stops`, `expenses`, `expense_shares`, `activity_log`, `trip_memories`, `trip_messages`) with zero public `anon` or `authenticated` policies.
+- **Session & authorization:** Guest identity uses an `httpOnly`, `sameSite=lax` cookie (`ts_uid`). Every trip endpoint validates `requireMember(tripId, uid)` (and `requireAdmin` where required), preventing cross-trip reads, uploads, chats, or unauthorized deletions.
+- **Storage path isolation:** Upload paths are server-generated under `${tripId}/${memberId}/...` and strictly verified on commit to prevent path traversal or cross-trip access.
 
-1. `npm install`
-2. Create a Supabase project, open **SQL Editor**, paste and run `supabase/schema.sql`.
-3. Copy `.env.example` to `.env.local`, fill in `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (Supabase Settings -> API). Optionally add `GEMINI_API_KEY`.
-4. `npm run dev` then open http://localhost:3000. `npm test` runs the unit tests and `npm run test:e2e` runs the Playwright suite.
+### Expense Splitting & Late-Joiner Logic
+- **Integer minor units (paise):** All money math in `lib/finance/*` uses integer minor units (`bigint` in Postgres, safe integers in TypeScript) — never floating-point arithmetic or LLMs.
+- **Equal split (largest-remainder):** `base = floor(total / n)`; leftover paise are distributed 1 each to participants in deterministic sorted-ID order so shares always sum exactly to the expense total.
+- **Exact split:** Server rejects any split whose integer shares do not sum to `amountMinor`.
+- **Late-joiner / early-leaver rule:** A member is eligible for an expense iff `joined_at <= expense_date` and (`left_at` is null or `expense_date < left_at`). Ineligible members are greyed out in the UI and rejected by the server unless an Admin explicitly includes them (`admin_override`).
+- **Circular debt simplification & minimum transfers:** Computed strictly from net balances (`paid - consumed`), collapsing circular debts automatically. Uses bitmask DP (`<= 16` non-zero members) to partition into maximum independent zero-sum groups, then greedy settlement inside each group.
 
-### Environment variables
+---
 
-| Name | Required | Purpose |
-|---|---|---|
-| `SUPABASE_URL` | yes | Supabase project URL (server only) |
-| `SUPABASE_SERVICE_ROLE_KEY` | yes | Server-only key. Never prefix with `NEXT_PUBLIC_`, never commit |
-| `GEMINI_API_KEY` | no | Enables optional AI stop suggestions |
-| `GEMINI_MODEL` | no | Defaults to `gemini-2.5-flash` |
+## Local Setup & Migrations
 
-## How it works
+### 1. Install dependencies
+```bash
+npm install
+```
 
-**Security model.** The browser never talks to Supabase. All reads and writes go through Next.js route handlers using the service-role key. RLS is enabled with no public policies, so the public anon key can access nothing. Identity is a random guest id in an `httpOnly` cookie; membership and admin checks run on the server for every action.
+### 2. Supabase Database & Storage Setup
+- **Fresh database:** Open Supabase Dashboard → **SQL Editor** → paste and run [supabase/schema.sql](supabase/schema.sql).
+- **Existing database (upgrade for Memories & Chat):** Open Supabase Dashboard → **SQL Editor** → paste and run [supabase/migrations/20261207_memories_and_chat.sql](supabase/migrations/20261207_memories_and_chat.sql). This safely preserves all existing data, creates `trip_memories` and `trip_messages`, enables Realtime on `trip_messages`, and ensures the private `trip-memories` storage bucket exists (50 MB max object size, `public = false`).
 
-**Money.** Everything is integer paise (`lib/finance`): pure deterministic TypeScript, no floats, and no LLM involvement, covered by golden and property tests in `tests/`.
+### 3. Environment Variables
+Copy `.env.example` to `.env.local` and configure:
 
-**Equal split.** Largest-remainder: `base = floor(total / n)`; leftover paise go one each to participants in stable sorted-id order, so shares always sum exactly to the total. Exact splits are rejected unless they sum to the total.
+| Variable | Required | Scope | Purpose |
+|---|---|---|---|
+| `SUPABASE_URL` | Yes | Server only | Supabase project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | Yes | Server only | Supabase service-role key (never prefix with `NEXT_PUBLIC_`, never commit) |
+| `GEMINI_API_KEY` | Optional | Server only | Enables Gemini Trip Intelligence Assistant |
+| `GEMINI_MODEL` | Optional | Server only | Defaults to `gemini-3.5-flash-lite` (with automatic fallback) |
 
-**Late joiner / early leaver rule.** A member is eligible for an expense iff `joined_at <= expense_date` and (`left_at` is null or `expense_date < left_at`). `joined_at` is recorded by the server when someone joins (the trip creator counts from day 1). The expense form greys out ineligible people and the server re-checks. Only an Admin can include an ineligible person explicitly; this is stored per share as `admin_override` and shown as a badge.
+### 4. Run locally
+```bash
+npm run dev
+```
+Open `http://localhost:3000`.
 
-**Balances and settlement (Golden example).** `net = paid - own share`, so a payer inside the split is never owed their own share. Nets always sum to exactly 0 (asserted). Settlement uses nets only, so circular debts (`A -> B -> C -> A`) cancel. People with a non-zero balance are partitioned into the maximum number of independent zero-sum groups (bitmask DP, up to 16 people) and each group is settled greedily (largest creditor against largest debtor).
-In the Rajasthan golden scenario (Jaipur hotel ₹9,000 paid by Aman for 3; Day 2 dinner ₹2,400 paid by Riya for 3; Day 4 Neha joins; scooter ₹1,200 paid by Karan for 4), nets are Aman `+₹4,900`, Riya `-₹1,700`, Karan `-₹2,900`, Neha `-₹300`, settling in **3 transfers**: Karan → Aman ₹2,900, Riya → Aman ₹1,700, Neha → Aman ₹300.
+---
 
-**Concurrency.** An expense and its shares are written in one Postgres transaction (`ts_save_expense`) that locks the trip row. Rows carry a `version`; saving with a stale version returns a `409` conflict and the user's input is preserved until they choose to reload. Stop insert/move run in `ts_insert_stop` / `ts_move_stop` using fractional `numeric` positions under the same lock, so simultaneous inserts never corrupt order. Travel-mode changes are field-level updates so they never overwrite edits to other fields. Closing the trip locks expenses, route, and membership on the server.
+## Testing
 
-**Known limits.** Sync is polling (3 s), not websockets. Day buckets use IST. Amounts assume 2-decimal currencies. No API rate limiting.
+```bash
+# Unit, finance golden/property, validation, AI, memories & chat tests
+npm test
 
-## AI assistance
+# TypeScript & ESLint checks
+npx tsc --noEmit && npm run lint
 
-AI coding assistance (Google Antigravity / Gemini) was used as a pair engineer for codebase auditing, server/UI bug fixes, Playwright E2E test authoring, and documentation. All financial calculations are 100% deterministic TypeScript verified by Vitest tests with no LLM in any calculation path.
+# Production build
+npm run build
+
+# Playwright E2E (start app on port 3000 first, or set PLAYWRIGHT_BASE_URL)
+npm run test:e2e
+```
+
+---
+
+## Deployment (Vercel)
+
+1. Connect the GitHub repository (`avinashr925/TripSlipt`) to Vercel.
+2. In Vercel **Project Settings → Environment Variables** (Production & Preview), configure:
+   - `SUPABASE_URL`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `GEMINI_API_KEY`
+   - `GEMINI_MODEL` = `gemini-3.5-flash-lite` (optional; if previously set to `gemini-2.5-flash`, update or remove it)
+3. Ensure [supabase/migrations/20261207_memories_and_chat.sql](supabase/migrations/20261207_memories_and_chat.sql) has been executed in Supabase SQL Editor.
+4. Redeploy and verify `GET /api/health` returns `200 {"ok":true,"db":"connected"}`.
+
+---
 
 ## Screenshots
 

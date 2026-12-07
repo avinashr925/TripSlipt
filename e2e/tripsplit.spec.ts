@@ -47,9 +47,18 @@ test.describe("TripSplit E2E (core, edge cases E1-E9, multi-user sync, responsiv
     await expect(page.locator(".leaflet-container")).toBeVisible();
     await page.getByRole("button", { name: "List" }).click();
 
-    // Check Expenses, Balances, People, Summary tabs at 390px and 1280px
-    for (const tab of ["Expenses", "Balances", "People", "Summary"] as const) {
-      await page.getByRole("button", { name: tab }).click();
+    // Check Gemini Trip Intelligence on Jaipur stop
+    await page.getByRole("button", { name: /Trip guide for Jaipur/i }).click();
+    const getGuideBtn = page.getByRole("button", { name: /Get AI travel guide/i });
+    if (await getGuideBtn.isVisible()) {
+      await getGuideBtn.click();
+    }
+    await expect(page.getByText(/Places to visit/i)).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByText(/Local food/i)).toBeVisible();
+
+    // Check all 7 tabs at 390px and 1280px for zero horizontal overflow
+    for (const tab of ["Expenses", "Balances", "People", "Memories", "Chat", "Summary"] as const) {
+      await page.getByRole("navigation", { name: "Trip sections" }).getByRole("button", { name: tab }).click();
       await assertNoHorizontalScroll(page);
     }
 
@@ -323,5 +332,158 @@ test.describe("TripSplit E2E (core, edge cases E1-E9, multi-user sync, responsiv
     await ctxA.close();
     await ctxB.close();
     await ctxC.close();
+  });
+
+  test("Trip Memories: photo & video upload, stop filtering, lightbox, authorization & cross-trip guard", async ({ browser }) => {
+    const ctxAdmin = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const ctxMember = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const ctxOutsider = await browser.newContext();
+    const adminPage = await ctxAdmin.newPage();
+    const memberPage = await ctxMember.newPage();
+
+    const today = dateOnly(new Date());
+    await adminPage.goto("/");
+    await adminPage.getByRole("button", { name: /Create a trip/i }).click();
+    await adminPage.getByLabel("Trip name").fill("Memories Test Trip");
+    await adminPage.getByLabel("From").fill("Delhi");
+    await adminPage.getByLabel("To").fill("Jaipur");
+    await adminPage.getByLabel("Start date").fill(today);
+    await adminPage.getByLabel("End date").fill(today);
+    await adminPage.getByLabel("Your name").fill("Aman");
+    await adminPage.getByRole("dialog").getByRole("button", { name: "Create trip" }).click();
+    await adminPage.waitForURL(/\/trip\/[0-9a-f-]+/);
+    const tripId = adminPage.url().split("/trip/")[1]!.split("#")[0]!;
+
+    await adminPage.getByRole("navigation", { name: "Trip sections" }).getByRole("button", { name: "People" }).click();
+    const code = (await adminPage.locator("div.font-mono").first().innerText()).trim();
+
+    await memberPage.goto(`/join/${code}`);
+    await memberPage.getByLabel(/Your name/i).fill("Riya");
+    await memberPage.getByRole("button", { name: "Join trip" }).click();
+    await memberPage.waitForURL(/\/trip\//);
+
+    // Go to Memories tab
+    await adminPage.getByRole("navigation", { name: "Trip sections" }).getByRole("button", { name: "Memories" }).click();
+    await expect(adminPage.getByText("No trip memories yet")).toBeVisible();
+
+    // Valid 1x1 PNG buffer and minimal WebM/MP4 upload
+    const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const pngBuffer = Buffer.from(pngBase64, "base64");
+    const fakeMp4 = Buffer.from("AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQ==", "base64");
+
+    // Admin uploads photo tagged to Jaipur
+    await adminPage.getByRole("button", { name: /Add photos \/ videos/i }).click();
+    const dialog = adminPage.getByRole("dialog");
+    await dialog.locator('input[type="file"][multiple]').setInputFiles([
+      { name: "jaipur-fort.png", mimeType: "image/png", buffer: pngBuffer },
+      { name: "jaipur-clip.mp4", mimeType: "video/mp4", buffer: fakeMp4 },
+    ]);
+    await dialog.getByLabel("Default route stop").selectOption({ label: "Jaipur" });
+    await dialog.locator('input[placeholder*="caption"]').first().fill("Sunset at Amber Fort");
+    await dialog.locator('input[placeholder*="caption"]').nth(1).fill("Drive into Jaipur");
+    await dialog.getByRole("button", { name: /Upload 2 memories/i }).click();
+    await expect(dialog).toBeHidden({ timeout: 20_000 });
+
+    await expect(adminPage.getByText("Sunset at Amber Fort")).toBeVisible();
+    await expect(adminPage.getByText("Drive into Jaipur")).toBeVisible();
+    await assertNoHorizontalScroll(adminPage);
+
+    // Filter by Delhi (0) vs Jaipur (2)
+    await adminPage.getByRole("tab", { name: /Delhi/i }).click();
+    await expect(adminPage.getByText("No memories at Delhi yet")).toBeVisible();
+    await adminPage.getByRole("tab", { name: /Jaipur/i }).click();
+    await expect(adminPage.getByText("Sunset at Amber Fort")).toBeVisible();
+
+    // Switch to Gallery view & open Lightbox
+    await adminPage.getByRole("button", { name: "Gallery" }).click();
+    await adminPage.getByRole("button", { name: /Sunset at Amber Fort/i }).click();
+    await expect(adminPage.getByRole("dialog", { name: "Memory viewer" })).toBeVisible();
+    await adminPage.getByRole("button", { name: "Close viewer" }).click();
+
+    // Member (Riya) sees uploaded memories, can open video viewer, and CANNOT delete Aman's memory via API (403)
+    await memberPage.getByRole("navigation", { name: "Trip sections" }).getByRole("button", { name: "Memories" }).click();
+    await expect(memberPage.getByText("Sunset at Amber Fort")).toBeVisible({ timeout: 10_000 });
+
+    const memListRes = await ctxMember.request.get(`/api/memories?tripId=${tripId}`);
+    expect(memListRes.status()).toBe(200);
+    const memList = await memListRes.json();
+    const firstMemoryId = memList.data.items[0].id;
+
+    // Non-admin member cannot delete another member's memory
+    const forbiddenDel = await ctxMember.request.delete(`/api/memories?tripId=${tripId}&memoryId=${firstMemoryId}`);
+    expect(forbiddenDel.status()).toBe(403);
+
+    // Outsider cannot read memories for this trip
+    const outsiderRes = await ctxOutsider.request.get(`/api/memories?tripId=${tripId}`);
+    expect(outsiderRes.status()).toBe(403);
+
+    // Admin CAN delete their memory
+    const okDel = await ctxAdmin.request.delete(`/api/memories?tripId=${tripId}&memoryId=${firstMemoryId}`);
+    expect(okDel.status()).toBe(200);
+
+    await ctxAdmin.close();
+    await ctxMember.close();
+    await ctxOutsider.close();
+  });
+
+  test("Trip Chat: persistent messages, live multi-user sync, trip-aware system messages, and access guard", async ({ browser }) => {
+    const ctxAman = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const ctxRiya = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const ctxOutsider = await browser.newContext();
+    const aman = await ctxAman.newPage();
+    const riya = await ctxRiya.newPage();
+
+    const today = dateOnly(new Date());
+    await aman.goto("/");
+    await aman.getByRole("button", { name: /Create a trip/i }).click();
+    await aman.getByLabel("Trip name").fill("Chat Test Trip");
+    await aman.getByLabel("From").fill("Delhi");
+    await aman.getByLabel("To").fill("Jaipur");
+    await aman.getByLabel("Start date").fill(today);
+    await aman.getByLabel("End date").fill(today);
+    await aman.getByLabel("Your name").fill("Aman");
+    await aman.getByRole("dialog").getByRole("button", { name: "Create trip" }).click();
+    await aman.waitForURL(/\/trip\/[0-9a-f-]+/);
+    const tripId = aman.url().split("/trip/")[1]!.split("#")[0]!;
+
+    await aman.getByRole("navigation", { name: "Trip sections" }).getByRole("button", { name: "People" }).click();
+    const code = (await aman.locator("div.font-mono").first().innerText()).trim();
+
+    await riya.goto(`/join/${code}`);
+    await riya.getByLabel(/Your name/i).fill("Riya");
+    await riya.getByRole("button", { name: "Join trip" }).click();
+    await riya.waitForURL(/\/trip\//);
+
+    // Both open Chat tab
+    await aman.getByRole("navigation", { name: "Trip sections" }).getByRole("button", { name: "Chat" }).click();
+    await riya.getByRole("navigation", { name: "Trip sections" }).getByRole("button", { name: "Chat" }).click();
+    await assertNoHorizontalScroll(riya);
+
+    // System message for Riya joining should appear
+    await expect(aman.getByText(/Riya joined the trip/i)).toBeVisible({ timeout: 10_000 });
+
+    // Aman sends a chat message -> appears in Riya's view automatically without reload
+    await aman.getByLabel("Message input").fill("Train leaves at 6 AM from platform 2!");
+    await aman.getByRole("button", { name: "Send message" }).click();
+    await expect(aman.getByText("Train leaves at 6 AM from platform 2!")).toBeVisible();
+    await expect(riya.getByText("Train leaves at 6 AM from platform 2!")).toBeVisible({ timeout: 10_000 });
+
+    // Riya replies -> persists across reload
+    await riya.getByLabel("Message input").fill("Got it, reaching early!");
+    await riya.getByRole("button", { name: "Send message" }).click();
+    await expect(aman.getByText("Got it, reaching early!")).toBeVisible({ timeout: 10_000 });
+    await riya.reload();
+    await riya.getByRole("navigation", { name: "Trip sections" }).getByRole("button", { name: "Chat" }).click();
+    await expect(riya.getByText("Got it, reaching early!")).toBeVisible();
+
+    // Outsider cannot read or post to chat
+    const outRead = await ctxOutsider.request.get(`/api/chat?tripId=${tripId}`);
+    expect(outRead.status()).toBe(403);
+    const outPost = await ctxOutsider.request.post("/api/chat", { data: { tripId, message: "Hack" } });
+    expect(outPost.status()).toBe(403);
+
+    await ctxAman.close();
+    await ctxRiya.close();
+    await ctxOutsider.close();
   });
 });

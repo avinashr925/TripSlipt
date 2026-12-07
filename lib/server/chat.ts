@@ -1,6 +1,6 @@
 import type { ChatMessageDTO, ChatMessageMeta } from "../types";
 import { requireMember } from "./access";
-import { db, dbError, must } from "./db";
+import { db, dbError } from "./db";
 import { AppError } from "./errors";
 import * as v from "./validate";
 
@@ -111,18 +111,16 @@ export async function postSystemMessage(
   meta?: ChatMessageMeta,
 ): Promise<void> {
   try {
-    await must(
-      db()
-        .from("trip_messages")
-        .insert({
-          trip_id: tripId,
-          member_id: memberId,
-          sender_name: senderName,
-          kind: "system",
-          message: message.slice(0, 1500),
-          meta: meta ?? null,
-        }),
-    );
+    await db()
+      .from("trip_messages")
+      .insert({
+        trip_id: tripId,
+        member_id: memberId,
+        sender_name: senderName,
+        kind: "system",
+        message: message.slice(0, 1500),
+        meta: meta ?? null,
+      });
   } catch {
     // Non-fatal: chat table may not be migrated yet or transient DB hiccup.
   }
