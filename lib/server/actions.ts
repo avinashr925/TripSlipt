@@ -4,6 +4,7 @@ import { dayStartMs } from "../format";
 import { db, dbError, must } from "./db";
 import { AppError } from "./errors";
 import { assertOpen, logActivity, requireAdmin, requireMember } from "./access";
+import { postSystemMessage } from "./chat";
 import { createDemoTrip } from "./demo";
 import { generateStopIntelligence, normalizeSuggestions } from "./gemini";
 import * as v from "./validate";
@@ -64,7 +65,10 @@ async function joinTrip(uid: string, b: Body) {
     .insert({ trip_id: trip.id, user_id: uid, display_name: displayName, role: "member", joined_at: new Date().toISOString() })
     .select("id").single();
   if (error && error.code !== "23505") dbError(error);
-  if (data) await logActivity(trip.id, data.id, `${displayName} joined the trip`);
+  if (data) {
+    await logActivity(trip.id, data.id, `${displayName} joined the trip`);
+    await postSystemMessage(trip.id, data.id, displayName, `${displayName} joined the trip`, { event: "member_joined", tab: "people", refId: data.id });
+  }
   return { tripId: trip.id };
 }
 
@@ -84,7 +88,9 @@ async function setTripStatus(uid: string, b: Body, status: "open" | "closed") {
   if (trip.status === status) return {};
   // Updating the trip row takes the same row lock as ts_save_expense, so a close can't interleave with a save.
   await must(db().from("trips").update({ status, closed_at: status === "closed" ? new Date().toISOString() : null }).eq("id", trip.id));
-  await logActivity(trip.id, me.id, status === "closed" ? `${me.display_name} closed the trip` : `${me.display_name} reopened the trip`);
+  const msg = status === "closed" ? `${me.display_name} closed the trip` : `${me.display_name} reopened the trip`;
+  await logActivity(trip.id, me.id, msg);
+  await postSystemMessage(trip.id, me.id, me.display_name, msg, { event: status === "closed" ? "trip_closed" : "trip_reopened", tab: "summary" });
   return {};
 }
 
@@ -128,7 +134,11 @@ async function updateMember(uid: string, b: Body) {
   if ("leftAt" in b) patch.left_at = leftAt;
   if (Object.keys(patch).length === 0) return {};
   await must(db().from("members").update(patch).eq("id", target.id));
-  if ("leftAt" in b) await logActivity(trip.id, me.id, leftAt ? `${target.display_name} was marked as left` : `${target.display_name} is active again`);
+  if ("leftAt" in b) {
+    const msg = leftAt ? `${target.display_name} left the trip` : `${target.display_name} is active again`;
+    await logActivity(trip.id, me.id, leftAt ? `${target.display_name} was marked as left` : `${target.display_name} is active again`);
+    await postSystemMessage(trip.id, me.id, me.display_name, msg, { event: leftAt ? "member_left" : "member_active", tab: "people", refId: target.id });
+  }
   return {};
 }
 
@@ -195,6 +205,7 @@ async function addStop(uid: string, b: Body) {
   });
   if (error) dbError(error);
   await logActivity(trip.id, me.id, `${me.display_name} added stop ${f.name}`);
+  await postSystemMessage(trip.id, me.id, me.display_name, `${me.display_name} added stop ${f.name}`, { event: "stop_added", tab: "route", refId: String(data) });
   return { stopId: data };
 }
 
@@ -208,7 +219,12 @@ async function updateStop(uid: string, b: Body) {
   if (Object.keys(fields).length === 0) return {};
   const kind = await patchStop(trip.id, stopId, fields, expected);
   if (fields.name && kind !== "stop") await must(db().from("trips").update({ [kind]: fields.name }).eq("id", trip.id));
-  if (fields.mode_to_next) await logActivity(trip.id, me.id, `${me.display_name} changed a travel mode`);
+  if (fields.mode_to_next) {
+    await logActivity(trip.id, me.id, `${me.display_name} changed a travel mode`);
+    await postSystemMessage(trip.id, me.id, me.display_name, `${me.display_name} updated the route travel mode`, { event: "route_updated", tab: "route", refId: stopId });
+  } else if (fields.name || fields.arrival_at || fields.departure_at) {
+    await postSystemMessage(trip.id, me.id, me.display_name, `${me.display_name} updated stop ${fields.name ?? "details"}`, { event: "route_updated", tab: "route", refId: stopId });
+  }
   return {};
 }
 
@@ -221,6 +237,7 @@ async function deleteStop(uid: string, b: Body) {
   if (stop.kind !== "stop") throw new AppError(422, "cannot_delete_endpoint", "Origin and destination cannot be deleted.");
   await must(db().from("stops").delete().eq("id", stopId).eq("trip_id", trip.id));
   await logActivity(trip.id, me.id, `${me.display_name} removed stop ${stop.name}`);
+  await postSystemMessage(trip.id, me.id, me.display_name, `${me.display_name} removed stop ${stop.name}`, { event: "stop_removed", tab: "route" });
   return {};
 }
 
@@ -327,7 +344,9 @@ async function saveExpense(uid: string, b: Body) {
   const { data, error } = await db().rpc("ts_save_expense", { p: payload });
   if (error) dbError(error);
   const payer = byId.get(paidBy).display_name;
-  await logActivity(trip.id, me.id, `${me.display_name} ${expenseId ? "edited" : "added"} ${title} (paid by ${payer})`);
+  const msg = `${me.display_name} ${expenseId ? "edited" : "added"} ${title} (paid by ${payer})`;
+  await logActivity(trip.id, me.id, msg);
+  await postSystemMessage(trip.id, me.id, me.display_name, msg, { event: expenseId ? "expense_edited" : "expense_added", tab: "expenses" });
   return data;
 }
 

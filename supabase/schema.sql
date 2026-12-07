@@ -88,12 +88,45 @@ create table if not exists activity_log (
 );
 create index if not exists activity_trip_idx on activity_log(trip_id, id desc);
 
+create table if not exists trip_memories (
+  id uuid primary key default gen_random_uuid(),
+  trip_id uuid not null references trips(id) on delete cascade,
+  member_id uuid references members(id) on delete set null,
+  uploader_name text not null,
+  stop_id uuid references stops(id) on delete set null,
+  storage_path text not null,
+  thumbnail_path text,
+  media_type text not null check (media_type in ('image', 'video')),
+  mime_type text not null,
+  file_size bigint not null check (file_size > 0),
+  caption text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists trip_memories_trip_created_idx on trip_memories(trip_id, created_at desc);
+create index if not exists trip_memories_trip_stop_idx on trip_memories(trip_id, stop_id);
+
+create table if not exists trip_messages (
+  id bigserial primary key,
+  trip_id uuid not null references trips(id) on delete cascade,
+  member_id uuid references members(id) on delete set null,
+  sender_name text not null,
+  kind text not null default 'user' check (kind in ('user', 'system')),
+  message text not null check (char_length(message) between 1 and 2000),
+  meta jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists trip_messages_trip_id_idx on trip_messages(trip_id, id desc);
+
 alter table trips enable row level security;
 alter table members enable row level security;
 alter table stops enable row level security;
 alter table expenses enable row level security;
 alter table expense_shares enable row level security;
 alter table activity_log enable row level security;
+alter table trip_memories enable row level security;
+alter table trip_messages enable row level security;
 
 -- Insert a stop after p_after (null = right after the origin).
 -- Locks the trip row so two simultaneous inserts can never corrupt ordering.
@@ -202,8 +235,20 @@ begin
 end $$;
 
 revoke all on all tables in schema public from public, anon, authenticated;
-grant all on table trips, members, stops, expenses, expense_shares, activity_log to service_role;
-grant usage, select on sequence activity_log_id_seq to service_role;
+grant all on table trips, members, stops, expenses, expense_shares, activity_log, trip_memories, trip_messages to service_role;
+grant usage, select on sequence activity_log_id_seq, trip_messages_id_seq to service_role;
+
+do $$
+begin
+  alter publication supabase_realtime add table trip_messages;
+exception
+  when duplicate_object then null;
+  when undefined_object then null;
+end $$;
+
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('trip-memories', 'trip-memories', false, 52428800)
+on conflict (id) do update set public = false, file_size_limit = 52428800;
 
 revoke all on function ts_insert_stop(uuid, uuid, text, double precision, double precision, timestamptz, timestamptz, integer, text) from public, anon, authenticated;
 revoke all on function ts_move_stop(uuid, uuid, uuid) from public, anon, authenticated;

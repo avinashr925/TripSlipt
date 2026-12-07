@@ -5,6 +5,9 @@ export type Role = "admin" | "member";
 export type Mode = "car_cab" | "bus" | "train" | "flight" | "bike" | "walk";
 export type Category = "stay" | "food" | "transport" | "activities" | "shopping" | "other";
 export type SplitType = "equal" | "exact";
+export type MediaType = "image" | "video";
+export type ChatMessageKind = "user" | "system";
+export type TripTabId = "route" | "expenses" | "balances" | "people" | "memories" | "chat" | "summary";
 
 export interface TripDTO {
   id: string; name: string; origin: string; destination: string;
@@ -39,6 +42,38 @@ export interface ExpenseDTO {
   version: number; createdAt: string; shares: ShareDTO[];
 }
 export interface ActivityDTO { id: number; text: string; createdAt: string }
+export interface MemoryDTO {
+  id: string;
+  tripId: string;
+  memberId: string | null;
+  uploaderName: string;
+  stopId: string | null;
+  stopName: string | null;
+  mediaType: MediaType;
+  mimeType: string;
+  fileSize: number;
+  caption: string | null;
+  url: string;
+  thumbnailUrl: string | null;
+  createdAt: string;
+  canDelete: boolean;
+}
+export interface ChatMessageMeta {
+  event?: string;
+  tab?: TripTabId;
+  refId?: string;
+}
+export interface ChatMessageDTO {
+  id: number;
+  tripId: string;
+  memberId: string | null;
+  senderName: string;
+  kind: ChatMessageKind;
+  message: string;
+  meta: ChatMessageMeta | null;
+  createdAt: string;
+  isMe: boolean;
+}
 export interface StateDTO {
   trip: TripDTO; me: { memberId: string; role: Role };
   members: MemberDTO[]; stops: StopDTO[]; expenses: ExpenseDTO[];
