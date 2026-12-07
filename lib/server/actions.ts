@@ -69,6 +69,7 @@ async function joinTrip(uid: string, b: Body) {
 
 async function updateTrip(uid: string, b: Body) {
   const { trip } = await requireAdmin(b.tripId, uid);
+  assertOpen(trip);
   const name = v.str(b, "name", 80);
   const startDate = v.dateOnly(b, "startDate");
   const endDate = v.dateOnly(b, "endDate");
@@ -108,6 +109,7 @@ async function otherAdminExists(tripId: string, exceptMemberId: string): Promise
 
 async function updateMember(uid: string, b: Body) {
   const { trip, me } = await requireAdmin(b.tripId, uid);
+  assertOpen(trip);
   const memberId = v.uuid(b, "memberId");
   const target = await must<any>(db().from("members").select("*").eq("id", memberId).eq("trip_id", trip.id).maybeSingle());
   if (!target) throw new AppError(404, "member_not_found", "Member not found.");
@@ -137,6 +139,7 @@ async function countRows(table: string, col: string, id: string): Promise<number
 
 async function removeMember(uid: string, b: Body) {
   const { trip, me } = await requireAdmin(b.tripId, uid);
+  assertOpen(trip);
   const memberId = v.uuid(b, "memberId");
   const target = await must<any>(db().from("members").select("*").eq("id", memberId).eq("trip_id", trip.id).maybeSingle());
   if (!target) throw new AppError(404, "member_not_found", "Member not found.");

@@ -36,7 +36,14 @@ export async function createDemoTrip(uid: string, displayName: string): Promise<
     { key: "karan", display_name: "Karan", user_id: null, role: "member", joined_at: at(1, "00:00"), upi_id: null },
     { key: "neha", display_name: "Neha", user_id: null, role: "member", joined_at: at(4, "10:00"), upi_id: "neha@okicici" },
   ];
-  const rows = await must<any[]>(c.from("members").insert(people.map(({ key: _k, ...p }) => ({ ...p, trip_id: trip.id }))).select());
+  const rows = await must<any[]>(c.from("members").insert(people.map((p) => ({
+    trip_id: trip.id,
+    display_name: p.display_name,
+    user_id: p.user_id,
+    role: p.role,
+    joined_at: p.joined_at,
+    upi_id: p.upi_id,
+  }))).select());
   const id: Record<string, string> = {};
   people.forEach((p, i) => { id[p.key] = rows[i].id; });
   const timings: MemberTiming[] = rows.map((r) => ({ id: r.id, joinedAt: Date.parse(r.joined_at), leftAt: null }));

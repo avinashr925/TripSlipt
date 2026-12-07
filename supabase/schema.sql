@@ -63,7 +63,7 @@ create table if not exists expenses (
   paid_by uuid not null references members(id),
   split_type text not null check (split_type in ('equal','exact')),
   is_fixed boolean not null default false,
-  created_by uuid references members(id),
+  created_by uuid references members(id) on delete set null,
   version integer not null default 1,
   deleted_at timestamptz,
   created_at timestamptz not null default now(),
