@@ -98,23 +98,25 @@ function StopCard({ stop, index, total, open, onEdit, onUp, onDown, onDelete, ac
   const ideas = stop.suggestions;
   return (
     <Card className="relative">
-      <div className="flex items-start gap-3">
-        <div className={`mt-1 h-3 w-3 shrink-0 rounded-full ${stop.kind === "origin" ? "bg-emerald-500" : stop.kind === "destination" ? "bg-rose-500" : "bg-indigo-500"}`} />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h3 className="truncate font-semibold text-slate-900">{stop.name}</h3><Badge tone={tone}>{label}</Badge>
-            {stop.lat !== null && <MapPin className="h-3.5 w-3.5 text-slate-400" aria-label="Has map location" />}
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <div className={`mt-1.5 h-3 w-3 shrink-0 rounded-full ${stop.kind === "origin" ? "bg-emerald-500" : stop.kind === "destination" ? "bg-rose-500" : "bg-indigo-500"}`} />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-semibold text-slate-900">{stop.name}</h3><Badge tone={tone}>{label}</Badge>
+              {stop.lat !== null && <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-label="Has map location" />}
+            </div>
+            {(stop.arrivalAt || stop.departureAt || stop.stayMinutes) && (
+              <p className="mt-1 text-xs text-slate-600">
+                {stop.arrivalAt && <>Arrive {formatDateTime(stop.arrivalAt)}</>}{stop.arrivalAt && stop.departureAt && " · "}{stop.departureAt && <>Leave {formatDateTime(stop.departureAt)}</>}
+                {stop.stayMinutes ? <> · Stay {formatStay(stop.stayMinutes)}</> : null}
+              </p>
+            )}
+            {stop.notes && <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{stop.notes}</p>}
           </div>
-          {(stop.arrivalAt || stop.departureAt || stop.stayMinutes) && (
-            <p className="mt-1 text-xs text-slate-600">
-              {stop.arrivalAt && <>Arrive {formatDateTime(stop.arrivalAt)}</>}{stop.arrivalAt && stop.departureAt && " · "}{stop.departureAt && <>Leave {formatDateTime(stop.departureAt)}</>}
-              {stop.stayMinutes ? <> · Stay {formatStay(stop.stayMinutes)}</> : null}
-            </p>
-          )}
-          {stop.notes && <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{stop.notes}</p>}
         </div>
         {open && (
-          <div className="flex shrink-0 gap-0.5">
+          <div className="ml-auto flex shrink-0 gap-0.5">
             <button onClick={onEdit} aria-label={`Edit ${stop.name}`} className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"><Pencil className="h-4 w-4" /></button>
             {intermediate && <>
               <button onClick={onUp} disabled={index < 2} aria-label="Move up" className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>

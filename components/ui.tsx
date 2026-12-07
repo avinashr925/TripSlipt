@@ -46,7 +46,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 
 export function Badge({ tone = "slate", children }: { tone?: "slate" | "indigo" | "green" | "red" | "amber"; children: ReactNode }) {
   const t = { slate: "bg-slate-100 text-slate-700", indigo: "bg-indigo-100 text-indigo-700", green: "bg-emerald-100 text-emerald-700", red: "bg-rose-100 text-rose-700", amber: "bg-amber-100 text-amber-800" }[tone];
-  return <span className={cx("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium", t)}>{children}</span>;
+  return <span className={cx("inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", t)}>{children}</span>;
 }
 
 export function Spinner({ label = "Loading…" }: { label?: string }) {

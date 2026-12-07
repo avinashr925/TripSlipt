@@ -118,9 +118,9 @@ function ExpenseForm({ onClose, state, act, nowMs, editing, startFixed, gone, on
           ))}
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Date & time"><Input type="datetime-local" value={dateStr} onChange={(e) => setDateStr(e.target.value)} required /></Field>
-          <label className="flex items-end gap-2 pb-2.5 text-sm text-slate-700"><input type="checkbox" className="h-5 w-5 rounded accent-indigo-600" checked={isFixed} onChange={(e) => setIsFixed(e.target.checked)} /> Pre-booked / fixed cost</label>
+          <label className="flex min-h-11 items-center gap-2 text-sm text-slate-700 sm:items-end sm:pb-2.5"><input type="checkbox" className="h-5 w-5 rounded accent-indigo-600" checked={isFixed} onChange={(e) => setIsFixed(e.target.checked)} /> Pre-booked / fixed cost</label>
         </div>
 
         <div>

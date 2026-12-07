@@ -30,7 +30,7 @@ export default function RouteMap({ stops }: { stops: StopDTO[] }) {
       {located.map((s) => (
         <CircleMarker key={s.id} center={[s.lat!, s.lng!]} radius={s.kind === "stop" ? 7 : 10}
           pathOptions={{ color: "#fff", weight: 2, fillColor: s.kind === "origin" ? "#10b981" : s.kind === "destination" ? "#f43f5e" : "#4f46e5", fillOpacity: 1 }}>
-          <Tooltip direction="top" offset={[0, -8]} permanent={located.length <= 8}>{s.name}</Tooltip>
+          <Tooltip direction="top" offset={[0, -8]} permanent={located.length <= 3}>{s.name}</Tooltip>
         </CircleMarker>
       ))}
       <Fit points={points} />
