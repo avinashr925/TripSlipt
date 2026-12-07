@@ -67,7 +67,7 @@ export default function Home() {
         </Button>
         <p className="text-center text-xs text-slate-500">Pre-filled with a late joiner, an inserted stop and real expenses. No sign-up.</p>
 
-        <Button size="lg" variant="secondary" className="w-full" onClick={() => setCreating(true)}><Plus className="h-5 w-5" /> Create a trip</Button>
+        <Button size="lg" variant="secondary" className="w-full" onClick={() => { setError(null); setCreating(true); }}><Plus className="h-5 w-5" /> Create a trip</Button>
 
         <Card>
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (code.trim()) router.push(`/join/${code.trim().toUpperCase()}`); }}>
@@ -99,8 +99,9 @@ export default function Home() {
         )}
       </section>
 
-      <Sheet open={creating} onClose={() => setCreating(false)} title="Create a trip">
+      <Sheet open={creating} onClose={() => { setCreating(false); setError(null); }} title="Create a trip">
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); saveName(form.displayName); go("create", () => act<{ tripId: string }>("createTrip", form)); }}>
+          {error && <ErrorBox message={error} />}
           <Field label="Trip name"><Input required value={form.name} onChange={set("name")} placeholder="Rajasthan Trip" maxLength={80} /></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="From"><Input required value={form.origin} onChange={set("origin")} placeholder="Delhi" maxLength={80} /></Field>

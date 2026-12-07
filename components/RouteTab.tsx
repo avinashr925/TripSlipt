@@ -1,5 +1,5 @@
 "use client";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, List, Map as MapIcon, MapPin, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clock, Compass, List, Map as MapIcon, MapPin, Pencil, Plus, RefreshCw, Sparkles, Trash2, UtensilsCrossed } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { MODES } from "@/lib/constants";
@@ -127,22 +127,80 @@ function StopCard({ stop, index, total, open, onEdit, onUp, onDown, onDelete, ac
         )}
       </div>
       <div className="mt-2 border-t border-slate-100 pt-1">
-        <button onClick={() => setShowIdeas((v) => !v)} className="flex min-h-10 items-center gap-1 text-xs font-medium text-indigo-700">
-          <Sparkles className="h-3.5 w-3.5" /> Ideas for {stop.name} {showIdeas ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
-        </button>
+        <div className="flex items-center justify-between gap-2">
+          <button onClick={() => setShowIdeas((v) => !v)} className="flex min-h-10 items-center gap-1.5 text-xs font-medium text-indigo-700">
+            <Sparkles className="h-3.5 w-3.5" /> Trip guide for {stop.name} {showIdeas ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          </button>
+          {showIdeas && ideas && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => run(() => act("suggest", { stopId: stop.id, refresh: true }))}
+              aria-label={`Refresh AI guide for ${stop.name}`}
+              className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-indigo-700 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${busy ? "animate-spin" : ""}`} /> Refresh
+            </button>
+          )}
+        </div>
         {showIdeas && (
-          <div className="mt-2 space-y-2 text-sm">
+          <div className="mt-2 space-y-2.5 rounded-xl bg-slate-50 p-3 text-sm">
             {ideas ? (
               <>
-                {ideas.places.length > 0 && <p><span className="font-medium">Visit:</span> {ideas.places.join(" · ")}</p>}
-                {ideas.food.length > 0 && <p><span className="font-medium">Eat:</span> {ideas.food.join(" · ")}</p>}
-                {ideas.travelTip && <p className="text-slate-600">{ideas.travelTip}</p>}
-                <p className="text-xs text-slate-400">AI suggestions, double-check before you go. Never used for money.</p>
+                {ideas.visitDuration && (
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-indigo-700">
+                    <Clock className="h-3.5 w-3.5 shrink-0" /> Suggested duration: {ideas.visitDuration}
+                  </p>
+                )}
+                {ideas.places.length > 0 && (
+                  <div>
+                    <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      <Compass className="h-3.5 w-3.5" /> Places to visit
+                    </p>
+                    <p className="mt-0.5 text-slate-800">{ideas.places.join(" · ")}</p>
+                  </div>
+                )}
+                {ideas.food.length > 0 && (
+                  <div>
+                    <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      <UtensilsCrossed className="h-3.5 w-3.5" /> Local food
+                    </p>
+                    <p className="mt-0.5 text-slate-800">{ideas.food.join(" · ")}</p>
+                  </div>
+                )}
+                {ideas.activities.length > 0 && (
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Activities</p>
+                    <p className="mt-0.5 text-slate-800">{ideas.activities.join(" · ")}</p>
+                  </div>
+                )}
+                {ideas.dailyItinerary.length > 0 && (
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Day plan</p>
+                    <ul className="mt-1 space-y-1 text-xs text-slate-700">
+                      {ideas.dailyItinerary.map((item, idx) => (
+                        <li key={idx} className="rounded-lg bg-white px-2.5 py-1.5 border border-slate-200/70">{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {ideas.alternatives.length > 0 && (
+                  <p className="text-xs text-slate-600"><span className="font-semibold text-slate-700">Alternatives:</span> {ideas.alternatives.join(" · ")}</p>
+                )}
+                {ideas.travelTip && (
+                  <p className="rounded-lg border border-indigo-100 bg-indigo-50/70 px-2.5 py-2 text-xs text-slate-700">{ideas.travelTip}</p>
+                )}
+                <p className="text-[11px] text-slate-400">AI travel suggestions only. Double-check timings locally; never used for money math.</p>
               </>
             ) : (
-              <Button size="sm" variant="secondary" loading={busy} onClick={() => run(() => act("suggest", { stopId: stop.id }))}>Get AI suggestions</Button>
+              <div className="flex flex-col items-start gap-2">
+                <p className="text-xs text-slate-600">Get attractions, local food, activities, a day plan, and transit tips for {stop.name}.</p>
+                <Button size="sm" variant="secondary" loading={busy} onClick={() => run(() => act("suggest", { stopId: stop.id }))}>
+                  <Sparkles className="h-3.5 w-3.5" /> Get AI travel guide
+                </Button>
+              </div>
             )}
-            {error && <p className="text-xs text-rose-700">{error}</p>}
+            {error && <ErrorBox message={error} onRetry={() => run(() => act("suggest", { stopId: stop.id, refresh: Boolean(ideas) }))} />}
           </div>
         )}
       </div>

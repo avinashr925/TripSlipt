@@ -15,7 +15,17 @@ export interface MemberDTO {
   id: string; displayName: string; role: Role; joinedAt: string; leftAt: string | null;
   upiId: string | null; isMe: boolean; claimed: boolean;
 }
-export interface Suggestions { places: string[]; food: string[]; travelTip: string }
+export interface Suggestions {
+  places: string[];
+  food: string[];
+  activities: string[];
+  alternatives: string[];
+  visitDuration: string;
+  dailyItinerary: string[];
+  travelTip: string;
+  model?: string;
+  generatedAt?: string;
+}
 export interface StopDTO {
   id: string; kind: "origin" | "stop" | "destination"; name: string;
   lat: number | null; lng: number | null; arrivalAt: string | null; departureAt: string | null;

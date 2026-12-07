@@ -8,11 +8,14 @@ import { MODE_COLOR } from "./modes";
 
 function Fit({ points }: { points: [number, number][] }) {
   const map = useMap();
+  const key = points.map(([lat, lng]) => `${lat.toFixed(4)},${lng.toFixed(4)}`).join("|");
   useEffect(() => {
     if (points.length === 0) return;
     if (points.length === 1) map.setView(points[0]!, 8);
     else map.fitBounds(L.latLngBounds(points), { padding: [30, 30] });
-  }, [map, points]);
+    // Only re-fit when stop coordinates actually change, not on every 3s poll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, key]);
   return null;
 }
 

@@ -3,6 +3,7 @@ import { buildAnalysis } from "../analysis";
 import type { ActivityDTO, ExpenseDTO, MemberDTO, StateDTO, StopDTO, TripDTO } from "../types";
 import { db, must } from "./db";
 import { AppError } from "./errors";
+import { normalizeSuggestions } from "./gemini";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const tripFromRow = (r: any): TripDTO => ({
@@ -31,7 +32,7 @@ export async function loadState(tripId: string, uid: string): Promise<StateDTO> 
   }));
   const stops: StopDTO[] = stopRows.map((s) => ({
     id: s.id, kind: s.kind, name: s.name, lat: s.lat, lng: s.lng, arrivalAt: s.arrival_at, departureAt: s.departure_at,
-    stayMinutes: s.stay_minutes, notes: s.notes, modeToNext: s.mode_to_next, version: s.version, suggestions: s.suggestions,
+    stayMinutes: s.stay_minutes, notes: s.notes, modeToNext: s.mode_to_next, version: s.version, suggestions: normalizeSuggestions(s.suggestions),
   }));
   const expenses: ExpenseDTO[] = expenseRows.map((e) => ({
     id: e.id, title: e.title, amountMinor: Number(e.amount_minor), category: e.category, expenseDate: e.expense_date,

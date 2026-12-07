@@ -5,6 +5,7 @@ import { db, dbError, must } from "./db";
 import { AppError } from "./errors";
 import { assertOpen, logActivity, requireAdmin, requireMember } from "./access";
 import { createDemoTrip } from "./demo";
+import { generateStopIntelligence, normalizeSuggestions } from "./gemini";
 import * as v from "./validate";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -238,33 +239,26 @@ async function suggest(uid: string, b: Body) {
   const idx = stops.findIndex((s) => s.id === stopId);
   if (idx < 0) throw new AppError(404, "stop_not_found", "Stop not found.");
   const stop = stops[idx];
-  if (stop.suggestions && b.refresh !== true) return { suggestions: stop.suggestions };
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new AppError(503, "ai_unavailable", "AI suggestions are not configured on this deployment.");
+  const cached = normalizeSuggestions(stop.suggestions);
+  if (cached && b.refresh !== true) return { suggestions: cached };
   const prev = idx > 0 ? stops[idx - 1] : null;
-  const prompt =
-    `You are a concise travel assistant. For the stop "${stop.name}" in a group trip from ${trip.origin} to ${trip.destination}` +
-    (prev ? ` (previous stop: ${prev.name}, travelling by ${prev.mode_to_next.replace("_", "/")})` : "") +
-    `. Reply ONLY with JSON: {"places": [up to 5 must-visit places], "food": [up to 4 local dishes or eateries], "travelTip": "one sentence on typical travel time from the previous stop and a practical tip"}.`;
-  try {
-    const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json", temperature: 0.4 } }),
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!res.ok) throw new Error(`gemini ${res.status}`);
-    const json = await res.json();
-    const parsed = JSON.parse(json.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}");
-    const list = (x: unknown) => (Array.isArray(x) ? x.filter((s) => typeof s === "string").slice(0, 6).map((s) => s.slice(0, 120)) : []);
-    const suggestions = { places: list(parsed.places), food: list(parsed.food), travelTip: typeof parsed.travelTip === "string" ? parsed.travelTip.slice(0, 300) : "" };
-    await must(db().from("stops").update({ suggestions }).eq("id", stopId));
-    return { suggestions };
-  } catch (e) {
-    console.error("suggest failed", e);
-    throw new AppError(502, "ai_failed", "Suggestions are unavailable right now. The rest of the app is unaffected.");
-  }
+  const next = idx < stops.length - 1 ? stops[idx + 1] : null;
+  const suggestions = await generateStopIntelligence({
+    tripName: trip.name,
+    origin: trip.origin,
+    destination: trip.destination,
+    startDate: trip.start_date,
+    endDate: trip.end_date,
+    stopName: stop.name,
+    stopKind: stop.kind,
+    stayMinutes: stop.stay_minutes ?? null,
+    prevStopName: prev?.name ?? null,
+    prevMode: prev?.mode_to_next ?? null,
+    nextStopName: next?.name ?? null,
+    nextMode: stop.kind !== "destination" ? stop.mode_to_next : null,
+  });
+  await must(db().from("stops").update({ suggestions }).eq("id", stopId).eq("trip_id", trip.id));
+  return { suggestions };
 }
 
 /* ---------------- expenses ---------------- */
