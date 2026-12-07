@@ -27,7 +27,7 @@ function Fields({ onClose, target, initial, act, onReload, deleted }: { onClose:
   const [stayHours, setStayHours] = useState(initial?.stayMinutes ? String(Math.round((initial.stayMinutes / 60) * 100) / 100) : "");
   const [notes, setNotes] = useState(initial?.notes ?? "");
   const version = useState(initial?.version ?? null)[0]; // version we started editing from
-  const { busy, error, run, setError } = useRunner();
+  const { busy, error, run } = useRunner();
   const [conflict, setConflict] = useState(false);
   const [results, setResults] = useState<{ label: string; lat: number; lng: number }[] | null>(null);
   const [searching, setSearching] = useState(false);

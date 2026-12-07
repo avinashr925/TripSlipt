@@ -60,18 +60,19 @@ export function RouteTab({ state, act }: TabProps) {
               <StopCard stop={stop} index={i} total={stops.length} open={open}
                 onEdit={() => setTarget({ mode: "edit", stopId: stop.id })} onUp={() => move(i, -1)} onDown={() => move(i, 1)} onDelete={() => remove(stop)} act={act} />
               {i < stops.length - 1 && (
-                <div className="ml-5 flex items-center gap-2 border-l-2 border-dashed border-slate-300 py-2 pl-5">
-                  <div className="flex flex-wrap gap-1" role="group" aria-label={`Travel mode from ${stop.name}`}>
+                <div className="ml-4 flex flex-wrap items-center gap-2 border-l-2 border-dashed border-slate-300 py-2 pl-4 sm:ml-5 sm:pl-5">
+                  <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Travel mode from ${stop.name}`}>
                     {MODES.map((m) => (
                       <button key={m.id} title={m.label} aria-label={m.label} aria-pressed={stop.modeToNext === m.id} disabled={!open} onClick={() => setMode(stop, m.id)}
-                        className={`flex h-9 w-9 items-center justify-center rounded-full border transition disabled:cursor-not-allowed ${stop.modeToNext === m.id ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300 bg-white text-slate-500 hover:border-indigo-300"} ${!open && stop.modeToNext !== m.id ? "hidden" : ""}`}>
+                        className={`flex h-10 w-10 items-center justify-center rounded-full border transition disabled:cursor-not-allowed ${stop.modeToNext === m.id ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300 bg-white text-slate-500 hover:border-indigo-300"} ${!open && stop.modeToNext !== m.id ? "hidden" : ""}`}>
                         <ModeIcon mode={m.id} />
                       </button>
                     ))}
+                    <span className="ml-1 text-xs font-medium text-slate-600">{MODES.find((m) => m.id === stop.modeToNext)?.label}</span>
                   </div>
                   {open && (
                     <button onClick={() => setTarget({ mode: "add", afterStopId: stop.id })} aria-label={`Add a stop between ${stop.name} and ${stops[i + 1]!.name}`}
-                      className="ml-auto flex h-9 items-center gap-1 rounded-full border border-dashed border-indigo-300 px-3 text-xs font-medium text-indigo-700 hover:bg-indigo-50">
+                      className="ml-auto flex h-10 items-center gap-1 rounded-full border border-dashed border-indigo-300 px-3.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50">
                       <Plus className="h-3.5 w-3.5" /> stop here
                     </button>
                   )}
@@ -114,17 +115,17 @@ function StopCard({ stop, index, total, open, onEdit, onUp, onDown, onDelete, ac
         </div>
         {open && (
           <div className="flex shrink-0 gap-0.5">
-            <button onClick={onEdit} aria-label={`Edit ${stop.name}`} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><Pencil className="h-4 w-4" /></button>
+            <button onClick={onEdit} aria-label={`Edit ${stop.name}`} className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"><Pencil className="h-4 w-4" /></button>
             {intermediate && <>
-              <button onClick={onUp} disabled={index < 2} aria-label="Move up" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
-              <button onClick={onDown} disabled={index > total - 3} aria-label="Move down" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
-              <button onClick={onDelete} aria-label={`Delete ${stop.name}`} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50"><Trash2 className="h-4 w-4" /></button>
+              <button onClick={onUp} disabled={index < 2} aria-label="Move up" className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
+              <button onClick={onDown} disabled={index > total - 3} aria-label="Move down" className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
+              <button onClick={onDelete} aria-label={`Delete ${stop.name}`} className="flex h-10 w-10 items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50"><Trash2 className="h-4 w-4" /></button>
             </>}
           </div>
         )}
       </div>
-      <div className="mt-2 border-t border-slate-100 pt-2">
-        <button onClick={() => setShowIdeas((v) => !v)} className="flex items-center gap-1 text-xs font-medium text-indigo-700">
+      <div className="mt-2 border-t border-slate-100 pt-1">
+        <button onClick={() => setShowIdeas((v) => !v)} className="flex min-h-10 items-center gap-1 text-xs font-medium text-indigo-700">
           <Sparkles className="h-3.5 w-3.5" /> Ideas for {stop.name} {showIdeas ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
         </button>
         {showIdeas && (

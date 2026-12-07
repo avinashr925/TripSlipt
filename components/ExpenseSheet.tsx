@@ -50,10 +50,20 @@ function ExpenseForm({ onClose, state, act, nowMs, editing, startFixed, gone, on
 
   let preview: Record<string, number> | null = null;
   let exactSum = 0;
+  let exactInvalid = false;
   if (amountMinor && participants.length) {
     if (splitType === "equal") { try { preview = splitEqual(amountMinor, participants); } catch (e) { if (!(e instanceof FinanceError)) throw e; } }
   }
-  if (splitType === "exact") for (const id of participants) exactSum += parseAmountToMinor(exact[id] ?? "") ?? 0;
+  if (splitType === "exact") {
+    for (const id of participants) {
+      const raw = (exact[id] ?? "").trim();
+      if (raw !== "") {
+        const parsed = parseAmountToMinor(raw);
+        if (parsed === null) exactInvalid = true;
+        else exactSum += parsed;
+      }
+    }
+  }
   const remaining = (amountMinor ?? 0) - exactSum;
 
   const toggle = (id: string) => {
@@ -66,10 +76,11 @@ function ExpenseForm({ onClose, state, act, nowMs, editing, startFixed, gone, on
     setExact(Object.fromEntries(Object.entries(eq).map(([id, v]) => [id, minorToInput(v)])));
   };
 
-  const valid = title.trim() && amountMinor && amountMinor > 0 && participants.length > 0 && (splitType === "equal" || remaining === 0);
+  const valid = title.trim() && amountMinor && amountMinor > 0 && participants.length > 0 && (splitType === "equal" || (!exactInvalid && remaining === 0));
 
   const save = () => run(async () => {
     if (!amountMinor) throw new Error("Enter a valid amount, e.g. 1200 or 1200.50");
+    if (splitType === "exact" && exactInvalid) throw new Error("Enter valid numbers (up to 2 decimals) for each person.");
     if (splitType === "exact" && remaining !== 0) throw new Error(`Amounts differ from the total by ${formatMoney(Math.abs(remaining), currency)}`);
     const payload: Record<string, unknown> = {
       expenseId: editing?.id ?? null, version: startVersion, title, amountMinor, category, splitType, paidBy, isFixed,
@@ -100,7 +111,7 @@ function ExpenseForm({ onClose, state, act, nowMs, editing, startFixed, gone, on
         <div role="radiogroup" aria-label="Category" className="flex flex-wrap gap-2">
           {CATEGORIES.map((c) => (
             <button type="button" key={c.id} role="radio" aria-checked={category === c.id} onClick={() => setCategory(c.id)}
-              className={`rounded-full border px-3 py-1.5 text-sm font-medium transition ${category === c.id ? "border-transparent text-white" : "border-slate-300 bg-white text-slate-700"}`}
+              className={`min-h-10 rounded-full border px-3.5 py-2 text-sm font-medium transition ${category === c.id ? "border-transparent text-white" : "border-slate-300 bg-white text-slate-700"}`}
               style={category === c.id ? { background: c.color } : undefined}>{c.label}</button>
           ))}
         </div>
@@ -125,23 +136,27 @@ function ExpenseForm({ onClose, state, act, nowMs, editing, startFixed, gone, on
               const on = included(m.id);
               const disabled = !ok && !admin;
               return (
-                <li key={m.id} className={`flex items-center gap-3 px-3 py-2 ${disabled ? "bg-slate-50 opacity-60" : ""}`}>
-                  <input type="checkbox" className="h-5 w-5 rounded accent-indigo-600" checked={on} disabled={disabled} onChange={() => toggle(m.id)} aria-label={`Include ${m.displayName}`} />
-                  <Avatar name={m.displayName} size={28} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{m.isMe ? "You" : m.displayName}</p>
-                    {!ok && <p className="text-xs text-slate-500">{why}{admin ? (on ? "" : ". Tick to include anyway") : ""}</p>}
-                  </div>
+                <li key={m.id} className={`flex min-h-12 items-center gap-3 px-3 py-2 ${disabled ? "bg-slate-50 opacity-60" : ""}`}>
+                  <label className={`flex min-w-0 flex-1 items-center gap-3 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}>
+                    <input type="checkbox" className="h-5 w-5 shrink-0 rounded accent-indigo-600" checked={on} disabled={disabled} onChange={() => toggle(m.id)} aria-label={`Include ${m.displayName}`} />
+                    <Avatar name={m.displayName} size={28} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{m.isMe ? "You" : m.displayName}</p>
+                      {!ok && <p className="text-xs text-slate-500">{why}{admin ? (on ? "" : ". Tick to include anyway") : ""}</p>}
+                    </div>
+                  </label>
                   {!ok && on && <Badge tone="amber"><ShieldCheck className="mr-1 h-3 w-3" />Admin override</Badge>}
                   {on && splitType === "equal" && preview && <span className="text-sm tabular-nums text-slate-600">{formatMoney(preview[m.id] ?? 0, currency)}</span>}
-                  {on && splitType === "exact" && <Input inputMode="decimal" value={exact[m.id] ?? ""} onChange={(e) => setExact((x) => ({ ...x, [m.id]: e.target.value }))} placeholder="0" className="h-9 w-24 text-right" aria-label={`Amount for ${m.displayName}`} />}
+                  {on && splitType === "exact" && <Input inputMode="decimal" value={exact[m.id] ?? ""} onChange={(e) => setExact((x) => ({ ...x, [m.id]: e.target.value }))} placeholder="0" className="h-10 w-24 text-right" aria-label={`Amount for ${m.displayName}`} />}
                 </li>
               );
             })}
           </ul>
           {splitType === "exact" && (
-            <div className="mt-2 flex items-center justify-between text-sm">
-              <span className={remaining === 0 ? "text-emerald-700" : "text-rose-600"}>{remaining === 0 ? "Amounts match the total" : `${remaining > 0 ? "Left to assign" : "Over by"} ${formatMoney(Math.abs(remaining), currency)}`}</span>
+            <div className="mt-2 flex items-center justify-between gap-2 text-sm">
+              <span className={exactInvalid ? "text-rose-600" : remaining === 0 ? "text-emerald-700" : "text-rose-600"}>
+                {exactInvalid ? "Enter valid numbers (up to 2 decimals)" : remaining === 0 ? "Amounts match the total" : `${remaining > 0 ? "Left to assign" : "Over by"} ${formatMoney(Math.abs(remaining), currency)}`}
+              </span>
               <Button type="button" size="sm" variant="secondary" onClick={fillEqual} disabled={!amountMinor}>Split equally</Button>
             </div>
           )}

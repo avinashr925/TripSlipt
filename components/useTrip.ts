@@ -37,12 +37,12 @@ export function useTrip(tripId: string) {
   }, [tripId]);
 
   useEffect(() => {
-    refresh();
-    const t = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, POLL_MS);
-    const onVis = () => document.visibilityState === "visible" && refresh();
+    const init = setTimeout(() => { void refresh(); }, 0);
+    const t = setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, POLL_MS);
+    const onVis = () => { if (document.visibilityState === "visible") void refresh(); };
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("online", refresh);
-    return () => { clearInterval(t); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("online", refresh); };
+    return () => { clearTimeout(init); clearInterval(t); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("online", refresh); };
   }, [refresh]);
 
   const act = useCallback(async <T,>(type: string, payload: Record<string, unknown> = {}, optimistic?: (s: StateDTO) => StateDTO): Promise<T> => {

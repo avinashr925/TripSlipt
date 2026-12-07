@@ -21,11 +21,21 @@ export default function Home() {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState<"demo" | "create" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const today = dayKey(Date.now());
-  const [form, setForm] = useState({ name: "", origin: "", destination: "", startDate: today, endDate: addDays(today, 3), currency: "INR", displayName: "" });
+  const [form, setForm] = useState(() => {
+    const today = dayKey(Date.now());
+    return { name: "", origin: "", destination: "", startDate: today, endDate: addDays(today, 3), currency: "INR", displayName: "" };
+  });
 
   const load = () => api<MyTrip[]>("/api/trips").then((t) => { setTrips(t); setLoadError(null); }).catch((e) => { setTrips([]); setLoadError(e.message); });
-  useEffect(() => { load(); setForm((f) => ({ ...f, displayName: savedName() })); }, []);
+  useEffect(() => {
+    let active = true;
+    api<MyTrip[]>("/api/trips")
+      .then((t) => { if (active) { setTrips(t); setLoadError(null); } })
+      .catch((e) => { if (active) { setTrips([]); setLoadError(e.message); } });
+    const name = savedName();
+    if (name) queueMicrotask(() => { if (active) setForm((f) => ({ ...f, displayName: name })); });
+    return () => { active = false; };
+  }, []);
 
   const go = async (kind: "demo" | "create", fn: () => Promise<{ tripId: string }>) => {
     setBusy(kind); setError(null);

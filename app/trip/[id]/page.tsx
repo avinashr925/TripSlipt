@@ -22,30 +22,40 @@ type TabId = (typeof TABS)[number]["id"];
 
 export default function TripPage() {
   const { id } = useParams<{ id: string }>();
-  const { state, error, offline, lastSync, act, nowMs } = useTrip(id);
+  const { state, error, offline, lastSync, refresh, act, nowMs } = useTrip(id);
   const [tab, setTab] = useState<TabId>("route");
-  const [, tick] = useState(0);
-  useEffect(() => { const h = window.location.hash.slice(1) as TabId; if (TABS.some((t) => t.id === h)) setTab(h); }, []);
-  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, []);
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    queueMicrotask(() => {
+      const h = window.location.hash.slice(1) as TabId;
+      if (TABS.some((t) => t.id === h)) setTab(h);
+      setNow(Date.now());
+    });
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
   const choose = (t: TabId) => { setTab(t); history.replaceState(null, "", `#${t}`); window.scrollTo({ top: 0 }); };
 
   if (error) {
     return (
       <main className="mx-auto max-w-md space-y-4 px-4 py-16 text-center">
-        <ErrorBox message={error.code === "not_a_member" ? "You're not a member of this trip. Ask the admin for the invite link or code." : error.message} />
+        <ErrorBox
+          message={error.code === "not_a_member" ? "You're not a member of this trip. Ask the admin for the invite link or code." : error.message}
+          onRetry={error.code === "not_a_member" || error.code === "trip_not_found" ? undefined : refresh}
+        />
         <Link href="/"><Button variant="secondary">Back to home</Button></Link>
       </main>
     );
   }
-  if (!state) return <main className="mx-auto max-w-md px-4 py-10">{offline ? <ErrorBox message="Can't reach the server. Retrying…" /> : <Spinner label="Loading trip…" />}</main>;
+  if (!state) return <main className="mx-auto max-w-md px-4 py-10">{offline ? <ErrorBox message="Can't reach the server. Retrying…" onRetry={refresh} /> : <Spinner label="Loading trip…" />}</main>;
 
   const props = { state, act, nowMs };
-  const ago = lastSync ? Math.max(0, Math.round((Date.now() - lastSync) / 1000)) : null;
+  const ago = lastSync && now ? Math.max(0, Math.round((now - lastSync) / 1000)) : null;
   return (
     <div className="mx-auto min-h-dvh max-w-2xl">
       <header className="no-print sticky top-0 z-20 border-b border-slate-200 bg-white/95 px-4 pb-2 pt-3 backdrop-blur">
         <div className="flex items-center gap-2">
-          <Link href="/" aria-label="All trips" className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100"><ArrowLeft className="h-5 w-5" /></Link>
+          <Link href="/" aria-label="All trips" className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100"><ArrowLeft className="h-5 w-5" /></Link>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-bold leading-tight">{state.trip.name}</h1>
             <p className="truncate text-xs text-slate-500">{state.trip.origin} → {state.trip.destination}</p>

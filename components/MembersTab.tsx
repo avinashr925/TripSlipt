@@ -12,16 +12,19 @@ export function MembersTab({ state, act, nowMs }: TabProps) {
   const [profile, setProfile] = useState(false);
   const [settings, setSettings] = useState(false);
   const admin = isAdmin(state);
+  const open = isOpen(state);
   const target = state.members.find((m) => m.id === manageId) ?? null;
   const me = state.members.find((m) => m.isMe)!;
   return (
     <div className="space-y-4">
-      {isOpen(state) && <ShareCard tripName={state.trip.name} code={state.trip.joinCode} />}
+      {open ? <ShareCard tripName={state.trip.name} code={state.trip.joinCode} /> : (
+        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Trip is closed. Reopen it in Summary to edit members or trip dates.</p>
+      )}
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-bold">People ({state.members.length})</h2>
         <div className="flex gap-2">
           <Button size="sm" variant="secondary" onClick={() => setProfile(true)}><UserCog className="h-4 w-4" /> My profile</Button>
-          {admin && <Button size="sm" variant="secondary" onClick={() => setSettings(true)}><Settings className="h-4 w-4" /> Trip</Button>}
+          {admin && open && <Button size="sm" variant="secondary" onClick={() => setSettings(true)}><Settings className="h-4 w-4" /> Trip</Button>}
         </div>
       </div>
       <ul className="space-y-2">
@@ -35,7 +38,7 @@ export function MembersTab({ state, act, nowMs }: TabProps) {
                   {m.leftAt ? <Badge tone="red">Left</Badge> : <Badge tone="green">Active</Badge>}</p>
                 <p className="text-xs text-slate-500">Joined {formatDateTime(m.joinedAt)}{m.leftAt && ` · left ${formatDateTime(m.leftAt)}`}</p>
               </div>
-              {admin && <Button size="sm" variant="ghost" onClick={() => setManageId(m.id)}>Manage</Button>}
+              {admin && open && <Button size="sm" variant="ghost" onClick={() => setManageId(m.id)}>Manage</Button>}
             </Card>
           </li>
         ))}
@@ -63,7 +66,7 @@ function ManageSheet({ member, onClose, act, nowMs }: { member: MemberDTO; onClo
         </section>
         <section className="space-y-2">
           <p className="text-sm font-semibold">Left the trip?</p>
-          <p className="text-xs text-slate-500">They won't be charged for expenses dated at or after this time.</p>
+          <p className="text-xs text-slate-500">They won&apos;t be charged for expenses dated at or after this time.</p>
           <Input type="datetime-local" value={leftAt} onChange={(e) => setLeftAt(e.target.value)} />
           <div className="flex gap-2">
             <Button loading={busy} onClick={() => call({ leftAt: fromLocalInput(leftAt) })}>{member.leftAt ? "Update leave time" : "Mark as left"}</Button>

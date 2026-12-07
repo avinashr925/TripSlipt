@@ -19,10 +19,21 @@ export default function JoinPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    try { setName(localStorage.getItem("ts_name") ?? ""); } catch { /* ignore */ }
+    let active = true;
+    queueMicrotask(() => {
+      try {
+        const stored = localStorage.getItem("ts_name") ?? "";
+        if (active && stored) setName(stored);
+      } catch { /* ignore */ }
+    });
     api<Preview>(`/api/preview?code=${encodeURIComponent(code)}`)
-      .then((p) => { if (p.alreadyMemberOf) router.replace(`/trip/${p.alreadyMemberOf}`); else setPreview(p); })
-      .catch((e) => setError(e.message));
+      .then((p) => {
+        if (!active) return;
+        if (p.alreadyMemberOf) router.replace(`/trip/${p.alreadyMemberOf}`);
+        else setPreview(p);
+      })
+      .catch((e) => { if (active) setError(e.message); });
+    return () => { active = false; };
   }, [code, router]);
 
   const join = async () => {
@@ -37,10 +48,15 @@ export default function JoinPage() {
   return (
     <main className="mx-auto max-w-md px-4 py-10">
       <Link href="/" className="text-sm font-semibold text-slate-500">Trip<span className="text-orange-500">Split</span></Link>
-      <h1 className="mt-4 text-2xl font-bold">You're invited</h1>
+      <h1 className="mt-4 text-2xl font-bold">You&apos;re invited</h1>
       <div className="mt-4 space-y-4">
         {!preview && !error && <Spinner label="Looking up trip…" />}
-        {error && <ErrorBox message={error} />}
+        {error && (
+          <div className="space-y-3">
+            <ErrorBox message={error} />
+            <Link href="/"><Button variant="secondary" className="w-full">Back to home</Button></Link>
+          </div>
+        )}
         {preview && (
           <>
             <Card className="space-y-2">

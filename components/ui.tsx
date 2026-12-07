@@ -12,7 +12,7 @@ export function Button({ variant = "primary", size = "md", loading, className, c
     ghost: "text-slate-700 hover:bg-slate-100",
     danger: "bg-rose-600 text-white hover:bg-rose-700",
   }[variant];
-  const s = { sm: "h-8 px-3 text-sm", md: "h-10 px-4 text-sm", lg: "h-12 px-5 text-base" }[size];
+  const s = { sm: "min-h-10 h-10 px-3.5 text-sm", md: "min-h-10 h-10 px-4 text-sm", lg: "min-h-12 h-12 px-5 text-base" }[size];
   return (
     <button {...p} disabled={disabled || loading}
       className={cx("inline-flex items-center justify-center gap-2 rounded-xl font-medium transition disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500", v, s, className)}>
@@ -89,7 +89,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
       <div className="relative flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-slate-50 shadow-xl sm:max-w-lg sm:rounded-3xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
           <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-          <button onClick={onClose} aria-label="Close" className="rounded-full p-1.5 text-slate-500 hover:bg-slate-200"><X className="h-5 w-5" /></button>
+          <button onClick={onClose} aria-label="Close" className="flex h-10 w-10 items-center justify-center rounded-full text-slate-500 hover:bg-slate-200"><X className="h-5 w-5" /></button>
         </div>
         <div className="overflow-y-auto p-4 pb-8">{children}</div>
       </div>

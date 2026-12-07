@@ -56,7 +56,7 @@ export function SummaryTab({ state, act }: TabProps) {
         <>
           <div className="grid grid-cols-3 gap-2 text-center">
             {[["Total cost", formatMoney(a.totalMinor, cur)], ["Per person (avg)", formatMoney(Math.round(a.totalMinor / Math.max(1, state.members.length)), cur)], ["Expenses", String(a.expenseCount)]].map(([k, v]) => (
-              <Card key={k} className="!p-3"><p className="text-xs text-slate-500">{k}</p><p className="text-lg font-bold tabular-nums">{v}</p></Card>
+              <Card key={k} className="!p-3"><p className="text-xs text-slate-500">{k}</p><p className="text-base font-bold tabular-nums sm:text-lg">{v}</p></Card>
             ))}
           </div>
 
@@ -77,7 +77,7 @@ export function SummaryTab({ state, act }: TabProps) {
               })}
             </ul>
             <div className="no-print mt-3 flex flex-wrap gap-2">
-              <a className="inline-flex h-9 items-center gap-2 rounded-xl bg-emerald-600 px-3 text-sm font-medium text-white" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(settlementText())}`}><Share2 className="h-4 w-4" />WhatsApp</a>
+              <a className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 px-3.5 text-sm font-medium text-white" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(settlementText())}`}><Share2 className="h-4 w-4" />WhatsApp</a>
               <Button size="sm" variant="secondary" onClick={() => window.print()}><Printer className="h-4 w-4" /> Print / PDF</Button>
               <Button size="sm" variant="secondary" onClick={exportCsv}><Download className="h-4 w-4" /> CSV</Button>
             </div>
