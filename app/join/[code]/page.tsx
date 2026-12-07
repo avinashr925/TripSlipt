@@ -3,7 +3,7 @@ import { Calendar, MapPinned, Users } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Button, Card, ErrorBox, Field, Input, Spinner } from "@/components/ui";
+import { buttonClass, Card, ErrorBox, Field, Input, Button, Spinner } from "@/components/ui";
 import { act, api } from "@/lib/client";
 import { formatDate } from "@/lib/format";
 
@@ -54,7 +54,7 @@ export default function JoinPage() {
         {error && (
           <div className="space-y-3">
             <ErrorBox message={error} />
-            <Link href="/"><Button variant="secondary" className="w-full">Back to home</Button></Link>
+            <Link href="/" className={buttonClass({ variant: "secondary", className: "w-full" })}>Back to home</Link>
           </div>
         )}
         {preview && (

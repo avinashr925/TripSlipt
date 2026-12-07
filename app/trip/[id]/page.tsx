@@ -9,7 +9,7 @@ import { MembersTab } from "@/components/MembersTab";
 import { RouteTab } from "@/components/RouteTab";
 import { SummaryTab } from "@/components/SummaryTab";
 import { useTrip } from "@/components/useTrip";
-import { Badge, Button, ErrorBox, Spinner } from "@/components/ui";
+import { Badge, buttonClass, ErrorBox, Spinner } from "@/components/ui";
 
 const TABS = [
   { id: "route", label: "Route", icon: RouteIcon },
@@ -43,7 +43,7 @@ export default function TripPage() {
           message={error.code === "not_a_member" ? "You're not a member of this trip. Ask the admin for the invite link or code." : error.message}
           onRetry={error.code === "not_a_member" || error.code === "trip_not_found" ? undefined : refresh}
         />
-        <Link href="/"><Button variant="secondary">Back to home</Button></Link>
+        <Link href="/" className={buttonClass({ variant: "secondary" })}>Back to home</Link>
       </main>
     );
   }

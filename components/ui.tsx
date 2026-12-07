@@ -4,8 +4,7 @@ import { useEffect, type ButtonHTMLAttributes, type InputHTMLAttributes, type Re
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
-type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "ghost" | "danger"; size?: "sm" | "md" | "lg"; loading?: boolean };
-export function Button({ variant = "primary", size = "md", loading, className, children, disabled, ...p }: BtnProps) {
+export function buttonClass({ variant = "primary", size = "md", className }: { variant?: "primary" | "secondary" | "ghost" | "danger"; size?: "sm" | "md" | "lg"; className?: string } = {}) {
   const v = {
     primary: "bg-indigo-600 text-white hover:bg-indigo-700 active:bg-indigo-800 shadow-sm",
     secondary: "bg-white text-slate-800 border border-slate-300 hover:bg-slate-50",
@@ -13,9 +12,14 @@ export function Button({ variant = "primary", size = "md", loading, className, c
     danger: "bg-rose-600 text-white hover:bg-rose-700",
   }[variant];
   const s = { sm: "min-h-10 h-10 px-3.5 text-sm", md: "min-h-10 h-10 px-4 text-sm", lg: "min-h-12 h-12 px-5 text-base" }[size];
+  return cx("inline-flex items-center justify-center gap-2 rounded-xl font-medium transition disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500", v, s, className);
+}
+
+type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "ghost" | "danger"; size?: "sm" | "md" | "lg"; loading?: boolean };
+export function Button({ variant = "primary", size = "md", loading, className, children, disabled, ...p }: BtnProps) {
   return (
     <button {...p} disabled={disabled || loading}
-      className={cx("inline-flex items-center justify-center gap-2 rounded-xl font-medium transition disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500", v, s, className)}>
+      className={buttonClass({ variant, size, className })}>
       {loading && <Loader2 className="h-4 w-4 animate-spin" />}
       {children}
     </button>
@@ -28,7 +32,7 @@ export function Card({ className, children }: { className?: string; children: Re
 
 const field = "w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200 disabled:bg-slate-100";
 export function Input(p: InputHTMLAttributes<HTMLInputElement>) { return <input {...p} className={cx(field, "h-11", p.className)} />; }
-export function Select(p: SelectHTMLAttributes<HTMLSelectElement>) { return <select {...p} className={cx(field, "h-11", p.className)} />; }
+export function Select(p: SelectHTMLAttributes<HTMLSelectElement>) { return <select {...p} className={cx(field, "h-11 py-2 leading-snug", p.className)} />; }
 export function Textarea(p: TextareaHTMLAttributes<HTMLTextAreaElement>) { return <textarea {...p} className={cx(field, "py-2", p.className)} />; }
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (

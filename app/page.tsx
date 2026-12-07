@@ -71,7 +71,7 @@ export default function Home() {
 
         <Card>
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (code.trim()) router.push(`/join/${code.trim().toUpperCase()}`); }}>
-            <Input placeholder="Join code (e.g. K7M3QX)" value={code} onChange={(e) => setCode(e.target.value)} maxLength={12} className="font-mono uppercase tracking-widest" aria-label="Join code" />
+            <Input placeholder="Join code (e.g. K7M3QX)" value={code} onChange={(e) => setCode(e.target.value)} maxLength={12} className="font-mono uppercase tracking-widest placeholder:font-sans placeholder:normal-case placeholder:tracking-normal" aria-label="Join code" />
             <Button type="submit" disabled={!code.trim()}>Join <ArrowRight className="h-4 w-4" /></Button>
           </form>
         </Card>
