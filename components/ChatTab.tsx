@@ -59,9 +59,11 @@ export function ChatTab({
   const fetchInitial = useCallback(async () => {
     try {
       const res = await api<ChatListResponse>(`/api/chat?tripId=${tripId}&limit=40`);
-      setMessages(res.messages);
+      setMessages((prev) => mergeMessages(prev ?? [], res.messages));
       setHasMore(res.hasMore);
-      lastIdRef.current = res.messages.length ? res.messages[res.messages.length - 1]!.id : 0;
+      if (res.messages.length) {
+        lastIdRef.current = Math.max(lastIdRef.current, res.messages[res.messages.length - 1]!.id);
+      }
       setError(null);
       requestAnimationFrame(() => scrollToBottom(false));
     } catch (e) {

@@ -1,6 +1,6 @@
 # TripSplit Requirements Traceability Matrix
 
-Verified against production deployment `https://trip-slipt.vercel.app/` (commit `40d6839` and final verification run) using Vitest (`25/25`), Playwright E2E (`4/4` multi-context production tests), and manual browser walkthrough at `360px`/`390px` and `1280px`.
+Verified against local production build and live deployment `https://trip-slipt.vercel.app/` using Vitest (`35/35`), Playwright E2E (`6/6` multi-context tests covering E1–E9, Gemini AI, Trip Memories, and Trip Chat), and browser inspection at `360px`/`390px` and `1280px`.
 
 | ID | Requirement | Status | Verification / Proof |
 |---|---|---|---|
@@ -49,6 +49,6 @@ Verified against production deployment `https://trip-slipt.vercel.app/` (commit 
 | **T6** | Pre-filled demo trip reachable in one click without login | PASS | `lib/server/demo.ts`, `app/page.tsx`; Playwright Test 1 & Browser check |
 | **T7** | Open-source libraries, boilerplate, and AI assistance declared in README | PASS | `README.md` |
 | **T8** | All extras work on deployed site and are listed in README | PASS | `README.md` + live site verification |
-| **S1** | Signature Feature A: Trip Memories (photos/videos, private bucket, signed URLs, stop filter, timeline/gallery, lightbox) | PASS | `supabase/migrations/20261207_memories_and_chat.sql`, `lib/server/memories.ts`, `app/api/memories/*`, `components/MemoriesTab.tsx`; Playwright Test 5 (`33/33` Vitest + E2E) |
-| **S2** | Signature Feature B: Trip Chat (persistent, realtime SSE + fallback, system activity messages, pagination) | PASS | `supabase/migrations/20261207_memories_and_chat.sql`, `lib/server/chat.ts`, `app/api/chat/*`, `components/ChatTab.tsx`; Playwright Test 6 (`33/33` Vitest + E2E) |
-| **AI1** | Repaired Gemini integration & upgraded Trip Intelligence Assistant | PASS | `lib/server/gemini.ts`, `components/RouteTab.tsx`, `tests/gemini.test.ts` & Playwright Test 1 |
+| **S1** | Signature Feature A: Trip Memories (photos/videos, private bucket, signed URLs, stop filter, timeline/gallery, lightbox, refresh persistence) | PASS | `supabase/migrations/20261207_memories_and_chat.sql`, `lib/server/memories.ts`, `app/api/memories/*`, `components/MemoriesTab.tsx`; Playwright Test 5 (real PNG + WebM playback + reload persistence + 403 guards) |
+| **S2** | Signature Feature B: Trip Chat (persistent, realtime SSE + fallback, system activity messages, pagination) | PASS | `supabase/migrations/20261207_memories_and_chat.sql`, `lib/server/chat.ts`, `app/api/chat/*`, `components/ChatTab.tsx`; Playwright Test 6 (multi-user sync + 42-msg pagination + 403 guards) |
+| **AI1** | Repaired Gemini integration & upgraded Trip Intelligence Assistant (per-stop guides + trip-wide Q&A) | PASS | `lib/server/gemini.ts` (`generateStopIntelligence`, `answerTripQuestion`), `components/RouteTab.tsx`, `tests/gemini.test.ts` (`35/35`) & Playwright Test 1 |

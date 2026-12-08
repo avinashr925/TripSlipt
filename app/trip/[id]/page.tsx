@@ -85,7 +85,7 @@ export default function TripPage() {
         <div className="no-scrollbar mx-auto flex max-w-3xl overflow-x-auto sm:grid sm:grid-cols-7">
           {TABS.map(({ id: tid, label, icon: Icon }) => (
             <button key={tid} onClick={() => choose(tid)} aria-current={tab === tid ? "page" : undefined}
-              className={`flex min-h-[52px] min-w-[66px] shrink-0 flex-col items-center justify-center gap-0.5 px-2 py-2 text-[11px] font-medium transition sm:min-w-0 ${tab === tid ? "text-indigo-600" : "text-slate-500 hover:text-slate-800"}`}>
+              className={`flex min-h-[52px] min-w-[54px] flex-1 shrink-0 flex-col items-center justify-center gap-0.5 px-1 py-2 text-[10px] font-medium transition sm:min-w-0 sm:px-2 sm:text-[11px] ${tab === tid ? "text-indigo-600" : "text-slate-500 hover:text-slate-800"}`}>
               <Icon className="h-5 w-5" />{label}
             </button>
           ))}

@@ -33,9 +33,9 @@ Built on the GDG IIT Patna × Hack2Skill TripSplit foundation and upgraded for p
 - **Trip-aware system updates:** Automatic system messages in chat when a member joins or leaves, a stop is added/updated/removed, an expense is added/edited, a memory is shared, or a trip is closed/reopened — with clickable tab shortcuts.
 
 ### Gemini Trip Intelligence Assistant
-- **Per-stop travel assistant:** Powered server-side by Google Gemini (`GEMINI_API_KEY`, default `gemini-3.5-flash-lite` with automatic model fallback on transient `404`/`429`/`503`).
-- **Contextual guidance:** Recommends nearby attractions, local food, group activities, realistic visit durations, quieter alternatives, daily itinerary steps, and transit tips based on neighboring stops and travel modes.
-- **Cached & resilient:** Cached in `stops.suggestions` JSONB with a manual Refresh button; strict JSON parsing/sanitization; graceful fallback when API is unconfigured or unavailable. Never used in financial math.
+- **Per-stop travel guide & trip-wide Q&A:** Powered server-side by Google Gemini (`GEMINI_API_KEY`, default `gemini-3.5-flash-lite` with automatic model fallback on transient `404`/`429`/`503`).
+- **Contextual guidance:** Recommends nearby destinations/places, local food, group activities, realistic visit durations, quieter alternatives, daily itinerary steps, route/travel-mode improvements, and answers custom traveler questions grounded in the trip's route and dates.
+- **Cached & resilient:** Per-stop guides are cached in `stops.suggestions` JSONB with a manual Refresh button; strict JSON parsing and plain-text markdown sanitization (no stray asterisks); meaningful error feedback when API is unconfigured or unavailable. Never used in financial math.
 
 ---
 
@@ -124,10 +124,26 @@ npm run test:e2e
 
 ## Screenshots
 
-| Route (390px mobile) | Route Map (Leaflet) | Late-joiner guard (Expense Sheet) |
+| Landing (Desktop) | Route (390px mobile) | Route Map (Leaflet) |
 |---|---|---|
-| ![Route mobile](docs/screenshots/route-mobile.png) | ![Route map](docs/screenshots/map-mobile.png) | ![Expense sheet](docs/screenshots/expense-late-joiner.png) |
+| ![Landing](docs/screenshots/landing-desktop.png) | ![Route mobile](docs/screenshots/route-mobile.png) | ![Route map](docs/screenshots/map-mobile.png) |
 
-| Live Balances (390px) | Settlement Plan (Desktop) | Analysis Charts (Desktop) |
+| Gemini Trip Assistant (Desktop) | Trip Memories (390px mobile) | Trip Chat (Desktop) |
 |---|---|---|
-| ![Balances](docs/screenshots/balances-mobile.png) | ![Settlement](docs/screenshots/settlement-desktop.png) | ![Charts](docs/screenshots/charts-desktop.png) |
+| ![Gemini AI](docs/screenshots/gemini-ai-desktop.png) | ![Memories mobile](docs/screenshots/memories-mobile.png) | ![Chat desktop](docs/screenshots/chat-desktop.png) |
+
+| Late-joiner guard (Expense Sheet) | Live Balances (390px) | Settlement Plan (Desktop) |
+|---|---|---|
+| ![Expense sheet](docs/screenshots/expense-late-joiner.png) | ![Balances](docs/screenshots/balances-mobile.png) | ![Settlement](docs/screenshots/settlement-desktop.png) |
+
+| Analysis Charts (Desktop) |
+|---|
+| ![Charts](docs/screenshots/charts-desktop.png) |
+
+---
+
+## Known Limitations & Acknowledgements
+
+- **Guest cookie session:** Uses a passwordless `httpOnly` browser cookie (`ts_uid`) so evaluators and travelers can collaborate immediately without sign-up; clearing site cookies starts a fresh guest identity.
+- **Serverless SSE window:** On serverless hosts (Vercel), `/api/chat/stream` cycles gracefully every ~50s and automatically reconnects with `afterId` catch-up and a 4s polling fallback.
+- **Open-source stack:** Next.js, React, Tailwind CSS, `lucide-react`, Recharts, Leaflet / `react-leaflet`, `@supabase/supabase-js`, Vitest, and Playwright. Built with AI-assisted code review and testing.

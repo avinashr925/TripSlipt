@@ -56,6 +56,13 @@ test.describe("TripSplit E2E (core, edge cases E1-E9, multi-user sync, responsiv
     await expect(page.getByText(/Places to visit/i)).toBeVisible({ timeout: 25_000 });
     await expect(page.getByText(/Local food/i)).toBeVisible();
 
+    // Check Trip-wide Gemini Trip Assistant
+    await page.getByRole("button", { name: /Gemini Trip Assistant/i }).click();
+    await page.getByRole("button", { name: /Suggest stops or destinations to add/i }).click();
+    await expect(page.getByText(/Powered by Gemini/i)).toBeVisible({ timeout: 25_000 });
+    const aiText = await page.locator("div", { hasText: "Powered by Gemini" }).last().innerText();
+    expect(aiText).not.toContain("**");
+
     // Check all 7 tabs at 390px and 1280px for zero horizontal overflow
     for (const tab of ["Expenses", "Balances", "People", "Memories", "Chat", "Summary"] as const) {
       await page.getByRole("navigation", { name: "Trip sections" }).getByRole("button", { name: tab }).click();
@@ -118,9 +125,9 @@ test.describe("TripSplit E2E (core, edge cases E1-E9, multi-user sync, responsiv
     await riya.getByRole("button", { name: "Join trip" }).click();
     await riya.waitForURL(tripUrl);
 
-    // Aman switches to Route tab and waits for Riya in People? Let's do Route first!
-    await aman.getByRole("button", { name: "Route" }).click();
-    await riya.getByRole("button", { name: "Route" }).click();
+    // Aman switches to Route tab
+    await aman.getByRole("navigation", { name: "Trip sections" }).getByRole("button", { name: "Route" }).click();
+    await riya.getByRole("navigation", { name: "Trip sections" }).getByRole("button", { name: "Route" }).click();
 
     // Aman adds Jaipur after Delhi
     await aman.getByRole("button", { name: "Add a stop between Delhi and Udaipur" }).click();
@@ -218,6 +225,17 @@ test.describe("TripSplit E2E (core, edge cases E1-E9, multi-user sync, responsiv
     await expect(aman.getByRole("dialog")).toBeHidden();
     await expect(aman.getByRole("button", { name: /Museum Aman\+Neha/i })).toBeVisible();
 
+    // Verify E1, E3, E4, E5 exact math in Balances tab:
+    // Day 2 Dinner (2000): Aman only (both Riya & Neha joined later) -> Aman share 2000
+    // Safari 3-way (1000): Aman + Riya + Neha -> 333.34 / 333.33 / 333.33 (by sorted UUID)
+    // Museum (600): Aman + Neha only -> Aman 300, Neha 300, Riya excluded (E3)
+    // Aman paid 3600, own share ~2633.33 => gets back ~966.67 (own share not owed to self, E4)
+    await aman.getByRole("button", { name: "Balances" }).click();
+    await expect(aman.locator("li", { hasText: "Paid" }).filter({ hasText: "Aman" })).toContainText(/Paid ₹3,600 · Share ₹2,633\.3[34]/);
+    await expect(aman.locator("li", { hasText: "Paid" }).filter({ hasText: "Aman" })).toContainText(/₹966\.6[67]gets back/);
+    await expect(aman.locator("li", { hasText: "Paid" }).filter({ hasText: "Riya" })).toContainText(/Share ₹333\.3[34]/);
+    await expect(aman.locator("li", { hasText: "Paid" }).filter({ hasText: "Neha" })).toContainText(/Share ₹633\.3[34]/);
+
     // 6. E2 + R4: Admin marks Riya as left, verifies Riya is excluded from later expenses, then reactivates Riya
     await aman.getByRole("button", { name: "People" }).click();
     const riyaRow = aman.locator("li", { hasText: "Riya" });
@@ -231,9 +249,16 @@ test.describe("TripSplit E2E (core, edge cases E1-E9, multi-user sync, responsiv
 
     await aman.getByRole("button", { name: "Expenses" }).click();
     await aman.getByRole("button", { name: "Add expense" }).click();
+    await aman.getByLabel(/Amount/i).fill("400");
+    await aman.getByLabel(/What for/i).fill("Post-exit snacks");
     await aman.getByLabel(/Date & time/i).fill(formatLocalInput(afterLeave));
     await expect(aman.locator("li", { hasText: "Riya" }).getByText(/Left before this date/i)).toBeVisible();
-    await aman.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    await aman.getByRole("dialog").getByRole("button", { name: "Add expense" }).click();
+    await expect(aman.getByRole("dialog")).toBeHidden();
+
+    // Riya's balance must remain ₹333.33/34 (not charged for Post-exit snacks)
+    await aman.getByRole("button", { name: "Balances" }).click();
+    await expect(aman.locator("li", { hasText: "Paid" }).filter({ hasText: "Riya" })).toContainText(/Share ₹333\.3[34]/);
 
     await aman.getByRole("button", { name: "People" }).click();
     await aman.locator("li", { hasText: "Riya" }).getByRole("button", { name: "Manage" }).click();
@@ -366,17 +391,42 @@ test.describe("TripSplit E2E (core, edge cases E1-E9, multi-user sync, responsiv
     await adminPage.getByRole("navigation", { name: "Trip sections" }).getByRole("button", { name: "Memories" }).click();
     await expect(adminPage.getByText("No trip memories yet")).toBeVisible();
 
-    // Valid 1x1 PNG buffer and minimal WebM/MP4 upload
-    const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-    const pngBuffer = Buffer.from(pngBase64, "base64");
-    const fakeMp4 = Buffer.from("AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQ==", "base64");
+    // Generate real valid PNG & real playable WebM video in browser context
+    const mediaFixtures = await adminPage.evaluate(async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 160;
+      canvas.height = 120;
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = "#4f46e5";
+      ctx.fillRect(0, 0, 160, 120);
+      ctx.fillStyle = "#f97316";
+      ctx.fillRect(20, 20, 120, 80);
+      const pngBlob = await new Promise<Blob>((r) => canvas.toBlob((b) => r(b!), "image/png"));
+      const pngBytes = Array.from(new Uint8Array(await pngBlob.arrayBuffer()));
 
-    // Admin uploads photo tagged to Jaipur
+      const stream = canvas.captureStream(10);
+      const rec = new MediaRecorder(stream, { mimeType: "video/webm" });
+      const chunks: BlobPart[] = [];
+      rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      rec.start();
+      await new Promise((r) => setTimeout(r, 350));
+      ctx.fillStyle = "#10b981";
+      ctx.fillRect(40, 40, 80, 40);
+      await new Promise((r) => setTimeout(r, 250));
+      await new Promise<void>((resolve) => { rec.onstop = () => resolve(); rec.stop(); });
+      const webmBlob = new Blob(chunks, { type: "video/webm" });
+      const webmBytes = Array.from(new Uint8Array(await webmBlob.arrayBuffer()));
+      return { pngBytes, webmBytes };
+    });
+    const pngBuffer = Buffer.from(mediaFixtures.pngBytes);
+    const realWebm = Buffer.from(mediaFixtures.webmBytes);
+
+    // Admin uploads photo + real video tagged to Jaipur
     await adminPage.getByRole("button", { name: /Add photos \/ videos/i }).click();
     const dialog = adminPage.getByRole("dialog");
     await dialog.locator('input[type="file"][multiple]').setInputFiles([
       { name: "jaipur-fort.png", mimeType: "image/png", buffer: pngBuffer },
-      { name: "jaipur-clip.mp4", mimeType: "video/mp4", buffer: fakeMp4 },
+      { name: "jaipur-clip.webm", mimeType: "video/webm", buffer: realWebm },
     ]);
     await dialog.getByLabel("Default route stop").selectOption({ label: "Jaipur" });
     await dialog.locator('input[placeholder*="caption"]').first().fill("Sunset at Amber Fort");
@@ -388,16 +438,35 @@ test.describe("TripSplit E2E (core, edge cases E1-E9, multi-user sync, responsiv
     await expect(adminPage.getByText("Drive into Jaipur")).toBeVisible();
     await assertNoHorizontalScroll(adminPage);
 
+    // Refresh page and verify persistence + real image & video rendering
+    await adminPage.reload();
+    await adminPage.getByRole("navigation", { name: "Trip sections" }).getByRole("button", { name: "Memories" }).click();
+    await expect(adminPage.getByText("Sunset at Amber Fort")).toBeVisible({ timeout: 10_000 });
+    await expect.poll(
+      async () => adminPage.locator('img[alt="Sunset at Amber Fort"]').evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0),
+      { timeout: 15_000 },
+    ).toBe(true);
+
     // Filter by Delhi (0) vs Jaipur (2)
     await adminPage.getByRole("tab", { name: /Delhi/i }).click();
     await expect(adminPage.getByText("No memories at Delhi yet")).toBeVisible();
     await adminPage.getByRole("tab", { name: /Jaipur/i }).click();
     await expect(adminPage.getByText("Sunset at Amber Fort")).toBeVisible();
 
-    // Switch to Gallery view & open Lightbox
+    // Switch to Gallery view & open Lightbox for photo and video
     await adminPage.getByRole("button", { name: "Gallery" }).click();
-    await adminPage.getByRole("button", { name: /Sunset at Amber Fort/i }).click();
-    await expect(adminPage.getByRole("dialog", { name: "Memory viewer" })).toBeVisible();
+    await adminPage.getByRole("button", { name: /Drive into Jaipur/i }).click();
+    const viewer = adminPage.getByRole("dialog", { name: "Memory viewer" });
+    await expect(viewer).toBeVisible();
+    const videoCanPlay = await viewer.locator("video").evaluate((v: HTMLVideoElement) => {
+      return new Promise<boolean>((resolve) => {
+        if (v.readyState >= 1) return resolve(true);
+        const t = setTimeout(() => resolve(v.readyState >= 1), 6000);
+        v.onloadedmetadata = () => { clearTimeout(t); resolve(true); };
+        v.onerror = () => { clearTimeout(t); resolve(false); };
+      });
+    });
+    expect(videoCanPlay).toBe(true);
     await adminPage.getByRole("button", { name: "Close viewer" }).click();
 
     // Member (Riya) sees uploaded memories, can open video viewer, and CANNOT delete Aman's memory via API (403)
@@ -481,6 +550,18 @@ test.describe("TripSplit E2E (core, edge cases E1-E9, multi-user sync, responsiv
     expect(outRead.status()).toBe(403);
     const outPost = await ctxOutsider.request.post("/api/chat", { data: { tripId, message: "Hack" } });
     expect(outPost.status()).toBe(403);
+
+    // Pagination check: post 42 messages via API and verify "Load earlier messages" works
+    for (let i = 1; i <= 42; i++) {
+      const r = await ctxAman.request.post("/api/chat", { data: { tripId, message: `History msg ${i}` } });
+      expect(r.status()).toBe(201);
+    }
+    await aman.reload();
+    await aman.getByRole("navigation", { name: "Trip sections" }).getByRole("button", { name: "Chat" }).click();
+    await expect(aman.getByText("History msg 42")).toBeVisible({ timeout: 10_000 });
+    await expect(aman.getByRole("button", { name: /Load earlier messages/i })).toBeVisible();
+    await aman.getByRole("button", { name: /Load earlier messages/i }).click();
+    await expect(aman.getByText("Got it, reaching early!")).toBeVisible({ timeout: 10_000 });
 
     await ctxAman.close();
     await ctxRiya.close();

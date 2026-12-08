@@ -1,4 +1,4 @@
-import type { Suggestions } from "../types";
+import type { Suggestions, TripAiAnswer } from "../types";
 import { AppError } from "./errors";
 
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
@@ -23,11 +23,23 @@ export interface StopContext {
   nextMode: string | null;
 }
 
-function cleanText(s: string, maxLen: number): string {
-  // Strip accidental markdown bullets/asterisks so UI stays clean.
+export interface TripQuestionContext {
+  tripName: string;
+  origin: string;
+  destination: string;
+  startDate: string;
+  endDate: string;
+  stops: { name: string; kind: string; modeToNext: string; stayMinutes: number | null }[];
+  question: string;
+}
+
+export function cleanText(s: string, maxLen: number): string {
+  // Strip accidental markdown bullets, headings, backticks, and asterisks so UI stays clean.
   return s
-    .replace(/^\s*[-*•]+\s*/, "")
-    .replace(/\*\*/g, "")
+    .replace(/^\s*(?:#{1,6}\s*|[-*•]+\s*)+/gm, "")
+    .replace(/\*{1,3}([^*\n]+?)\*{1,3}/g, "$1")
+    .replace(/\*+/g, "")
+    .replace(/`+/g, "")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, maxLen);
@@ -120,13 +132,15 @@ export function candidateModels(): string[] {
   return [...new Set(list)];
 }
 
-export async function generateStopIntelligence(ctx: StopContext): Promise<Suggestions> {
+async function callGeminiJson<T>(
+  prompt: string,
+  normalize: (raw: Record<string, unknown>, model: string) => T | null,
+): Promise<T> {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) {
     throw new AppError(503, "ai_unavailable", "AI travel assistant is not configured on this deployment.");
   }
 
-  const prompt = buildPrompt(ctx);
   const models = candidateModels();
   let lastError: unknown = null;
 
@@ -154,11 +168,7 @@ export async function generateStopIntelligence(ctx: StopContext): Promise<Sugges
       }
       const raw = await res.json();
       const parsed = extractGeminiJson(raw);
-      const normalized = normalizeSuggestions({
-        ...parsed,
-        model,
-        generatedAt: new Date().toISOString(),
-      });
+      const normalized = normalize(parsed, model);
       if (!normalized) {
         lastError = new Error(`gemini ${model} returned empty suggestions`);
         continue;
@@ -174,5 +184,71 @@ export async function generateStopIntelligence(ctx: StopContext): Promise<Sugges
     502,
     "ai_failed",
     "Travel suggestions are temporarily unavailable. All trip planning and expense splitting features continue working normally.",
+  );
+}
+
+export async function generateStopIntelligence(ctx: StopContext): Promise<Suggestions> {
+  const prompt = buildPrompt(ctx);
+  return callGeminiJson(prompt, (parsed, model) =>
+    normalizeSuggestions({
+      ...parsed,
+      model,
+      generatedAt: new Date().toISOString(),
+    }),
+  );
+}
+
+export function normalizeTripAnswer(raw: unknown, question: string): TripAiAnswer | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const answer = typeof r.answer === "string" ? cleanText(r.answer, 600) : "";
+  const highlights = cleanList(r.highlights, 6, 180);
+  const travelTip = typeof r.travelTip === "string" ? cleanText(r.travelTip, 300) : "";
+  if (!answer && highlights.length === 0) return null;
+  return {
+    question: cleanText(question, 300),
+    answer: answer || highlights[0] || "",
+    highlights,
+    travelTip,
+    ...(typeof r.model === "string" ? { model: r.model } : {}),
+    ...(typeof r.generatedAt === "string" ? { generatedAt: r.generatedAt } : {}),
+  };
+}
+
+function buildTripQuestionPrompt(ctx: TripQuestionContext): string {
+  const routeSummary = ctx.stops
+    .map((s, i) => {
+      const stay = s.stayMinutes && s.stayMinutes > 0 ? ` (${Math.round((s.stayMinutes / 60) * 10) / 10}h)` : "";
+      const leg = i < ctx.stops.length - 1 ? ` --[${s.modeToNext.replace("_", "/")}]--> ` : "";
+      return `${s.name}${stay}${leg}`;
+    })
+    .join("");
+
+  return (
+    `You are a practical travel planning assistant for a group trip named "${ctx.tripName}" ` +
+    `from ${ctx.origin} to ${ctx.destination} (${ctx.startDate} to ${ctx.endDate}).\n` +
+    `Current route: ${routeSummary}\n` +
+    `Traveler question: "${ctx.question}"\n` +
+    `Answer concisely based on the route and dates. Never mention prices, currency calculations, or expense splits.\n` +
+    `Reply ONLY with a valid JSON object matching this exact schema (plain text only, no markdown or asterisks):\n` +
+    `{\n` +
+    `  "answer": "2 to 4 clear sentences directly answering the question",\n` +
+    `  "highlights": ["3 to 5 specific destinations, itinerary improvements, or activities"],\n` +
+    `  "travelTip": "1 practical logistics tip"\n` +
+    `}`
+  );
+}
+
+export async function answerTripQuestion(ctx: TripQuestionContext): Promise<TripAiAnswer> {
+  const prompt = buildTripQuestionPrompt(ctx);
+  return callGeminiJson(prompt, (parsed, model) =>
+    normalizeTripAnswer(
+      {
+        ...parsed,
+        model,
+        generatedAt: new Date().toISOString(),
+      },
+      ctx.question,
+    ),
   );
 }

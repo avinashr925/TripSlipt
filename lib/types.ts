@@ -29,6 +29,14 @@ export interface Suggestions {
   model?: string;
   generatedAt?: string;
 }
+export interface TripAiAnswer {
+  question: string;
+  answer: string;
+  highlights: string[];
+  travelTip: string;
+  model?: string;
+  generatedAt?: string;
+}
 export interface StopDTO {
   id: string; kind: "origin" | "stop" | "destination"; name: string;
   lat: number | null; lng: number | null; arrivalAt: string | null; departureAt: string | null;

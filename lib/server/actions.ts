@@ -6,7 +6,7 @@ import { AppError } from "./errors";
 import { assertOpen, logActivity, requireAdmin, requireMember } from "./access";
 import { postSystemMessage } from "./chat";
 import { createDemoTrip } from "./demo";
-import { generateStopIntelligence, normalizeSuggestions } from "./gemini";
+import { answerTripQuestion, generateStopIntelligence, normalizeSuggestions } from "./gemini";
 import * as v from "./validate";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -278,6 +278,27 @@ async function suggest(uid: string, b: Body) {
   return { suggestions };
 }
 
+async function askTripAi(uid: string, b: Body) {
+  const { trip } = await requireMember(b.tripId, uid);
+  const question = v.str(b, "question", 300);
+  const stops = await must<any[]>(db().from("stops").select("name,kind,mode_to_next,stay_minutes").eq("trip_id", trip.id).order("position"));
+  const answer = await answerTripQuestion({
+    tripName: trip.name,
+    origin: trip.origin,
+    destination: trip.destination,
+    startDate: trip.start_date,
+    endDate: trip.end_date,
+    stops: stops.map((s) => ({
+      name: s.name,
+      kind: s.kind,
+      modeToNext: s.mode_to_next,
+      stayMinutes: s.stay_minutes ?? null,
+    })),
+    question,
+  });
+  return { answer };
+}
+
 /* ---------------- expenses ---------------- */
 
 const timing = (m: any): MemberTiming => ({ id: m.id, joinedAt: Date.parse(m.joined_at), leftAt: m.left_at ? Date.parse(m.left_at) : null });
@@ -369,7 +390,7 @@ const HANDLERS: Record<string, (uid: string, b: Body) => Promise<unknown>> = {
   closeTrip: (u, b) => setTripStatus(u, b, "closed"),
   reopenTrip: (u, b) => setTripStatus(u, b, "open"),
   updateProfile, updateMember, removeMember,
-  addStop, updateStop, deleteStop, moveStop, suggest,
+  addStop, updateStop, deleteStop, moveStop, suggest, askTripAi,
   saveExpense, deleteExpense,
   createDemo: (u, b) => createDemoTrip(u, v.str(b, "displayName", 40, false) || "Aman"),
 };

@@ -1,7 +1,7 @@
 "use client";
 import {
   Camera, ChevronLeft, ChevronRight, Clock, Film, ImagePlus, LayoutGrid,
-  List, MapPin, Pencil, Play, Trash2, Upload, X,
+  List, MapPin, Pencil, Play, RefreshCw, Trash2, Upload, X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/client";
@@ -28,29 +28,56 @@ interface UploadUrlResponse {
 interface QueuedFile {
   id: string;
   file: File;
+  mimeType: string;
   previewUrl: string;
   mediaType: MediaType | null;
   caption: string;
   stopId: string;
   progress: number;
-  status: "ready" | "uploading" | "done" | "error";
+  status: "ready" | "uploading" | "done" | "error" | "invalid";
   error: string | null;
 }
 
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 
-function classifyFile(file: File): { mediaType: MediaType | null; error: string | null } {
-  const mime = file.type.toLowerCase();
+const EXT_TO_MIME: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+  gif: "image/gif",
+  avif: "image/avif",
+  heic: "image/heic",
+  heif: "image/heif",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
+  m4v: "video/x-m4v",
+};
+
+function resolveFileMime(file: File): string {
+  const raw = file.type.toLowerCase().split(";")[0]!.trim();
+  if (raw) return raw;
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  return EXT_TO_MIME[ext] ?? "";
+}
+
+function classifyFile(file: File): { mediaType: MediaType | null; mimeType: string; error: string | null } {
+  const mime = resolveFileMime(file);
   if (mime.startsWith("image/")) {
-    if (file.size > MAX_IMAGE_BYTES) return { mediaType: "image", error: "Photo exceeds 15 MB limit." };
-    return { mediaType: "image", error: null };
+    if (file.size <= 0 || file.size > MAX_IMAGE_BYTES) {
+      return { mediaType: "image", mimeType: mime, error: "Photo must be between 1 byte and 15 MB." };
+    }
+    return { mediaType: "image", mimeType: mime, error: null };
   }
   if (mime.startsWith("video/")) {
-    if (file.size > MAX_VIDEO_BYTES) return { mediaType: "video", error: "Video exceeds 50 MB limit." };
-    return { mediaType: "video", error: null };
+    if (file.size <= 0 || file.size > MAX_VIDEO_BYTES) {
+      return { mediaType: "video", mimeType: mime, error: "Video must be between 1 byte and 50 MB." };
+    }
+    return { mediaType: "video", mimeType: mime, error: null };
   }
-  return { mediaType: null, error: "Unsupported format. Pick a photo or video." };
+  return { mediaType: null, mimeType: mime, error: "Unsupported format. Pick a JPG, PNG, WebP, GIF photo or MP4, WebM, MOV video." };
 }
 
 function formatBytes(bytes: number): string {
@@ -167,7 +194,14 @@ export function MemoriesTab({ state }: TabProps) {
 
   useEffect(() => {
     const t = setTimeout(() => { void loadMemories(selectedStopId, null, false); }, 0);
-    return () => clearTimeout(t);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void loadMemories(selectedStopId, null, false);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [selectedStopId, loadMemories]);
 
   const selectStop = (stopId: string) => {
@@ -216,8 +250,18 @@ export function MemoriesTab({ state }: TabProps) {
               <LayoutGrid className="h-3.5 w-3.5" /> Gallery
             </button>
           </div>
-          <Button size="sm" onClick={() => setUploadOpen(true)}>
-            <ImagePlus className="h-4 w-4" /> Add photos / videos
+          <button
+            type="button"
+            onClick={() => void loadMemories(selectedStopId, null, false)}
+            aria-label="Refresh memories"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+          >
+            <RefreshCw className="h-4 w-4" />
+          </button>
+          <Button size="sm" onClick={() => setUploadOpen(true)} aria-label="Add photos / videos" className="whitespace-nowrap">
+            <ImagePlus className="h-4 w-4 shrink-0" />
+            <span className="sm:hidden">Add media</span>
+            <span className="hidden sm:inline">Add photos / videos</span>
           </Button>
         </div>
       </div>
@@ -489,16 +533,17 @@ function UploadMemoriesSheet({
     setSheetError(null);
     const additions: QueuedFile[] = [];
     for (const file of Array.from(files)) {
-      const { mediaType, error } = classifyFile(file);
+      const { mediaType, mimeType, error } = classifyFile(file);
       additions.push({
         id: crypto.randomUUID(),
         file,
+        mimeType,
         previewUrl: URL.createObjectURL(file),
         mediaType,
         caption: "",
         stopId: globalStopId,
         progress: 0,
-        status: error ? "error" : "ready",
+        status: error ? "invalid" : "ready",
         error,
       });
     }
@@ -528,11 +573,12 @@ function UploadMemoriesSheet({
       updateQueued(item.id, { status: "uploading", progress: 5, error: null });
       try {
         const thumbBlob = await generateThumbnail(item.file, item.mediaType!);
+        const resolvedMime = item.mimeType || (item.mediaType === "video" ? "video/mp4" : "image/jpeg");
         const urls = await api<UploadUrlResponse>("/api/memories/upload-url", {
           method: "POST",
           body: JSON.stringify({
             tripId,
-            mimeType: item.file.type || (item.mediaType === "video" ? "video/mp4" : "image/jpeg"),
+            mimeType: resolvedMime,
             fileSize: item.file.size,
             stopId: item.stopId || null,
             wantThumbnail: Boolean(thumbBlob),
@@ -542,7 +588,7 @@ function UploadMemoriesSheet({
         await putSignedFile(
           urls.signedUrl,
           item.file,
-          item.file.type || (item.mediaType === "video" ? "video/mp4" : "image/jpeg"),
+          resolvedMime,
           (pct) => updateQueued(item.id, { progress: pct }),
         );
 
@@ -561,7 +607,7 @@ function UploadMemoriesSheet({
             stopId: item.stopId || null,
             storagePath: urls.storagePath,
             thumbnailPath: urls.thumbnailPath,
-            mimeType: item.file.type || (item.mediaType === "video" ? "video/mp4" : "image/jpeg"),
+            mimeType: resolvedMime,
             fileSize: item.file.size,
             caption: item.caption.trim() || null,
           }),
@@ -666,7 +712,7 @@ function UploadMemoriesSheet({
                   )}
                 </div>
 
-                {q.mediaType && q.status !== "done" && (
+                {q.mediaType && q.status !== "done" && q.status !== "invalid" && (
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <Input
                       value={q.caption}

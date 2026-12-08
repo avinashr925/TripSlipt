@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { candidateModels, extractGeminiJson, normalizeSuggestions } from "../lib/server/gemini";
+import { candidateModels, cleanText, extractGeminiJson, normalizeSuggestions, normalizeTripAnswer } from "../lib/server/gemini";
 
 describe("gemini trip intelligence helpers", () => {
   it("normalizes full and legacy suggestions cleanly without markdown artifacts", () => {
@@ -46,5 +46,27 @@ describe("gemini trip intelligence helpers", () => {
     const models = candidateModels();
     expect(models.length).toBeGreaterThanOrEqual(2);
     expect(new Set(models).size).toBe(models.length);
+  });
+
+  it("strips markdown headings, backticks, and stray asterisks cleanly", () => {
+    expect(cleanText("### *Must* visit **Amber Fort** `early`", 100)).toBe("Must visit Amber Fort early");
+    expect(cleanText("- *Try* Dal **Baati**", 100)).toBe("Try Dal Baati");
+  });
+
+  it("normalizes trip-level AI answers cleanly", () => {
+    const ans = normalizeTripAnswer(
+      {
+        answer: "**Take the morning train** to Jaipur and add *Ajmer*.",
+        highlights: ["- **Ajmer**: Ana Sagar Lake", "* **Pushkar**: Sunset Ghat"],
+        travelTip: "`Book Shatabdi` early.",
+      },
+      "Suggest stops",
+    );
+    expect(ans).toEqual({
+      question: "Suggest stops",
+      answer: "Take the morning train to Jaipur and add Ajmer.",
+      highlights: ["Ajmer: Ana Sagar Lake", "Pushkar: Sunset Ghat"],
+      travelTip: "Book Shatabdi early.",
+    });
   });
 });

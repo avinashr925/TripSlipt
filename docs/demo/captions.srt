@@ -1,0 +1,34 @@
+1
+00:00:00,400 --> 00:00:12,000
+Hello, I am Gumma Avinash. Today, I am excited to introduce TripSplit,
+a collaborative travel planning and expense management platform designed to make group trips easier.
+
+2
+00:00:12,400 --> 00:00:32,000
+Creating a trip takes seconds. Friends join through a shareable link or code, and everyone
+collaborates on a shared multi-stop route, adding stops and setting travel modes per leg.
+
+3
+00:00:32,400 --> 00:00:52,000
+TripSplit tracks exact integer-paise splits, automatically excludes late joiners and early leavers,
+updates live balances, and simplifies circular debts into the fewest payments.
+
+4
+00:00:52,400 --> 00:01:10,000
+Our Gemini-powered Trip Intelligence Assistant suggests nearby destinations, local food,
+activities, and route improvements while keeping all financial math strictly deterministic.
+
+5
+00:01:10,400 --> 00:01:30,000
+In Trip Memories, travelers upload private photos and videos tagged to route stops,
+filter by destination, and browse a chronological timeline or lightbox gallery.
+
+6
+00:01:30,400 --> 00:01:47,000
+With built-in Trip Chat, your group coordinates in real time alongside automatic trip updates,
+keeping plans, memories, and messages together in one place.
+
+7
+00:01:47,400 --> 00:01:59,500
+TripSplit brings planning, expenses, memories and communication together in one place.
+Thank you for watching!

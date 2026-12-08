@@ -1,14 +1,14 @@
 "use client";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clock, Compass, List, Map as MapIcon, MapPin, Pencil, Plus, RefreshCw, Sparkles, Trash2, UtensilsCrossed } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clock, Compass, List, Map as MapIcon, MapPin, Pencil, Plus, RefreshCw, Send, Sparkles, Trash2, UtensilsCrossed } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { MODES } from "@/lib/constants";
 import { formatDateTime, formatStay } from "@/lib/format";
-import type { Mode, StateDTO, StopDTO } from "@/lib/types";
+import type { Mode, StateDTO, StopDTO, TripAiAnswer } from "@/lib/types";
 import { ModeIcon } from "./modes";
 import { StopSheet, type StopTarget } from "./StopSheet";
 import { isOpen, useRunner, type TabProps } from "./tabs";
-import { Badge, Button, Card, Empty, ErrorBox, Spinner } from "./ui";
+import { Badge, Button, Card, Empty, ErrorBox, Input, Spinner } from "./ui";
 
 const RouteMap = dynamic(() => import("./RouteMap"), { ssr: false, loading: () => <Spinner label="Loading map…" /> });
 
@@ -82,8 +82,117 @@ export function RouteTab({ state, act }: TabProps) {
           ))}
         </ol>
       )}
+      <TripAiAdvisor state={state} act={act} />
       <StopSheet open={target !== null} onClose={() => setTarget(null)} target={target} state={state} act={act} />
     </div>
+  );
+}
+
+const QUICK_AI_PROMPTS = [
+  "Suggest stops or destinations to add",
+  "How can we improve our route and travel modes?",
+  "Recommend the best group activities",
+  "Build a realistic day-by-day itinerary",
+] as const;
+
+function TripAiAdvisor({ state, act }: { state: StateDTO; act: TabProps["act"] }) {
+  const [open, setOpen] = useState(false);
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState<TripAiAnswer | null>(null);
+  const { busy, error, run } = useRunner();
+
+  const ask = (promptText: string) => {
+    const q = promptText.trim();
+    if (!q || busy) return;
+    setQuestion(q);
+    void run(async () => {
+      const res = await act<{ answer: TripAiAnswer }>("askTripAi", { question: q });
+      setAnswer(res.answer);
+    });
+  };
+
+  return (
+    <Card className="border-indigo-100 bg-gradient-to-br from-white to-indigo-50/40">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between gap-2 text-left"
+        aria-expanded={open}
+      >
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-sm">
+            <Sparkles className="h-4 w-4" />
+          </span>
+          <div>
+            <p className="text-sm font-semibold text-slate-900">Gemini Trip Assistant</p>
+            <p className="text-xs text-slate-500">Ask for destinations, route improvements, activities, or itinerary advice.</p>
+          </div>
+        </div>
+        {open ? <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" /> : <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />}
+      </button>
+
+      {open && (
+        <div className="mt-3 space-y-3 border-t border-indigo-100 pt-3">
+          <div className="flex flex-wrap gap-1.5">
+            {QUICK_AI_PROMPTS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                disabled={busy}
+                onClick={() => ask(p)}
+                className="rounded-full border border-indigo-200 bg-white px-3 py-1.5 text-xs font-medium text-indigo-700 transition hover:bg-indigo-50 disabled:opacity-50"
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              ask(question);
+            }}
+          >
+            <Input
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              placeholder={`Ask about ${state.trip.name}…`}
+              aria-label="Ask Gemini about your trip"
+              maxLength={300}
+              disabled={busy}
+            />
+            <Button type="submit" loading={busy} disabled={!question.trim() || busy} aria-label="Ask Gemini">
+              <Send className="h-4 w-4" />
+            </Button>
+          </form>
+
+          {busy && <Spinner label="Asking Gemini for trip recommendations…" />}
+          {error && <ErrorBox message={error} onRetry={() => ask(question)} />}
+
+          {answer && !busy && (
+            <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5 text-sm">
+              <p className="font-medium text-slate-900">{answer.answer}</p>
+              {answer.highlights.length > 0 && (
+                <ul className="space-y-1.5 text-xs text-slate-700">
+                  {answer.highlights.map((h, i) => (
+                    <li key={i} className="rounded-lg bg-slate-50 px-2.5 py-1.5">{h}</li>
+                  ))}
+                </ul>
+              )}
+              {answer.travelTip && (
+                <p className="rounded-lg border border-indigo-100 bg-indigo-50/70 px-2.5 py-2 text-xs text-slate-700">
+                  {answer.travelTip}
+                </p>
+              )}
+              <p className="text-[11px] text-slate-400">
+                Powered by Gemini{answer.model ? ` (${answer.model})` : ""}. Travel suggestions only; never used for expense calculations.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -192,6 +301,8 @@ function StopCard({ stop, index, total, open, onEdit, onUp, onDown, onDelete, ac
                 )}
                 <p className="text-[11px] text-slate-400">AI travel suggestions only. Double-check timings locally; never used for money math.</p>
               </>
+            ) : busy ? (
+              <Spinner label={`Generating Gemini guide for ${stop.name}…`} />
             ) : (
               <div className="flex flex-col items-start gap-2">
                 <p className="text-xs text-slate-600">Get attractions, local food, activities, a day plan, and transit tips for {stop.name}.</p>
