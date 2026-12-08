@@ -1,12 +1,29 @@
-import type { ChatMessageDTO, ChatMessageMeta } from "../types";
+import type { ChatMessageDTO, ChatMessageMeta, TripTabId } from "../types";
 import { requireMember } from "./access";
-import { db, dbError } from "./db";
+import { db, dbError, type DbErrorLike } from "./db";
+import type { ChatMessageRow } from "./db-types";
 import { AppError } from "./errors";
 import * as v from "./validate";
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+const ALLOWED_TABS = new Set<TripTabId>(["route", "expenses", "balances", "people", "memories", "chat", "summary"]);
 
-export function mapMessageRow(row: any, myMemberId: string): ChatMessageDTO {
+function sanitizeMeta(raw: unknown): ChatMessageMeta | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const tab = typeof obj.tab === "string" && ALLOWED_TABS.has(obj.tab as TripTabId)
+    ? (obj.tab as TripTabId)
+    : undefined;
+  const refId = typeof obj.refId === "string" ? obj.refId.slice(0, 64) : undefined;
+  const event = typeof obj.event === "string" ? obj.event.slice(0, 64) : undefined;
+  if (!tab && !refId && !event) return null;
+  return {
+    ...(event ? { event } : {}),
+    ...(tab ? { tab } : {}),
+    ...(refId ? { refId } : {}),
+  };
+}
+
+export function mapMessageRow(row: ChatMessageRow, myMemberId: string): ChatMessageDTO {
   return {
     id: Number(row.id),
     tripId: row.trip_id,
@@ -14,13 +31,13 @@ export function mapMessageRow(row: any, myMemberId: string): ChatMessageDTO {
     senderName: row.sender_name,
     kind: row.kind === "system" ? "system" : "user",
     message: row.message,
-    meta: row.meta && typeof row.meta === "object" ? (row.meta as ChatMessageMeta) : null,
+    meta: sanitizeMeta(row.meta),
     createdAt: row.created_at,
     isMe: Boolean(row.member_id && row.member_id === myMemberId),
   };
 }
 
-function handleChatDbError(error: { message: string; code?: string }): never {
+function handleChatDbError(error: DbErrorLike): never {
   if (error.message?.includes("trip_messages") || error.code === "42P01") {
     throw new AppError(
       503,
@@ -48,8 +65,9 @@ export async function listMessages(
       .order("id", { ascending: true })
       .limit(limit);
     if (error) handleChatDbError(error);
+    const rows = (data ?? []) as ChatMessageRow[];
     return {
-      messages: (data ?? []).map((r) => mapMessageRow(r, me.id)),
+      messages: rows.map((r) => mapMessageRow(r, me.id)),
       hasMore: false,
     };
   }
@@ -65,7 +83,7 @@ export async function listMessages(
   }
   const { data, error } = await q;
   if (error) handleChatDbError(error);
-  const rows = data ?? [];
+  const rows = (data ?? []) as ChatMessageRow[];
   const hasMore = rows.length > limit;
   const sliced = (hasMore ? rows.slice(0, limit) : rows).reverse();
   return {
@@ -77,14 +95,9 @@ export async function listMessages(
 export async function sendChatMessage(uid: string, body: Record<string, unknown>): Promise<ChatMessageDTO> {
   const { trip, me } = await requireMember(body.tripId, uid);
   const message = v.str(body, "message", 1500);
-  let meta: ChatMessageMeta | null = null;
-  if (body.meta && typeof body.meta === "object" && !Array.isArray(body.meta)) {
-    const rawMeta = body.meta as Record<string, unknown>;
-    const tab = typeof rawMeta.tab === "string" ? rawMeta.tab : undefined;
-    const refId = typeof rawMeta.refId === "string" ? rawMeta.refId.slice(0, 64) : undefined;
-    const event = typeof rawMeta.event === "string" ? rawMeta.event.slice(0, 64) : undefined;
-    if (tab || refId || event) meta = { ...(event ? { event } : {}), ...(tab ? { tab: tab as ChatMessageMeta["tab"] } : {}), ...(refId ? { refId } : {}) };
-  }
+  // User-submitted messages may optionally include a validated tab hint, never forged system events.
+  const parsedMeta = sanitizeMeta(body.meta);
+  const meta = parsedMeta?.tab ? { tab: parsedMeta.tab } : null;
 
   const { data, error } = await db()
     .from("trip_messages")
@@ -99,7 +112,7 @@ export async function sendChatMessage(uid: string, body: Record<string, unknown>
     .select()
     .single();
   if (error) handleChatDbError(error);
-  return mapMessageRow(data, me.id);
+  return mapMessageRow(data as ChatMessageRow, me.id);
 }
 
 /** Best-effort system message for trip events; never throws so core flows stay resilient. */
@@ -111,7 +124,7 @@ export async function postSystemMessage(
   meta?: ChatMessageMeta,
 ): Promise<void> {
   try {
-    await db()
+    const { error } = await db()
       .from("trip_messages")
       .insert({
         trip_id: tripId,
@@ -121,6 +134,9 @@ export async function postSystemMessage(
         message: message.slice(0, 1500),
         meta: meta ?? null,
       });
+    if (error) {
+      console.warn("postSystemMessage skipped", { tripId, code: error.code });
+    }
   } catch {
     // Non-fatal: chat table may not be migrated yet or transient DB hiccup.
   }

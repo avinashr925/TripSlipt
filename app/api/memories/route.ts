@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
+import { AppError } from "@/lib/server/errors";
 import { commitMemory, deleteMemory, listMemories, updateMemory } from "@/lib/server/memories";
-import { getSession, reply, replyError } from "@/lib/server/session";
+import { assertSameOrigin, getSession, readJsonBody, reply, replyError } from "@/lib/server/session";
 
 export async function GET(req: NextRequest) {
   const session = getSession(req);
@@ -10,11 +11,15 @@ export async function GET(req: NextRequest) {
     const stopId = sp.get("stopId");
     const cursor = sp.get("cursor");
     const limitRaw = sp.get("limit");
-    const limit = limitRaw ? Number(limitRaw) : 12;
+    let limit = 12;
+    if (limitRaw !== null && limitRaw !== "") {
+      if (!/^\d+$/.test(limitRaw)) throw new AppError(400, "invalid_input", "limit must be a positive integer");
+      limit = Number(limitRaw);
+    }
     const data = await listMemories(session.uid, tripId, {
       stopId: stopId || null,
       cursor: cursor || null,
-      limit: Number.isFinite(limit) ? limit : 12,
+      limit,
     });
     return reply(session, { ok: true, data });
   } catch (e) {
@@ -25,15 +30,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const session = getSession(req);
   try {
-    let body: Record<string, unknown> = {};
-    try {
-      const parsed = await req.json();
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        body = parsed as Record<string, unknown>;
-      }
-    } catch {
-      body = {};
-    }
+    assertSameOrigin(req);
+    const body = await readJsonBody(req);
     const data = await commitMemory(session.uid, body);
     return reply(session, { ok: true, data }, 201);
   } catch (e) {
@@ -44,15 +42,8 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const session = getSession(req);
   try {
-    let body: Record<string, unknown> = {};
-    try {
-      const parsed = await req.json();
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        body = parsed as Record<string, unknown>;
-      }
-    } catch {
-      body = {};
-    }
+    assertSameOrigin(req);
+    const body = await readJsonBody(req);
     const data = await updateMemory(session.uid, body);
     return reply(session, { ok: true, data });
   } catch (e) {
@@ -63,6 +54,7 @@ export async function PATCH(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const session = getSession(req);
   try {
+    assertSameOrigin(req);
     const sp = req.nextUrl.searchParams;
     const tripId = sp.get("tripId");
     const memoryId = sp.get("memoryId");

@@ -2,16 +2,22 @@ import { NextRequest } from "next/server";
 import { requireMember } from "@/lib/server/access";
 import { listMessages, mapMessageRow } from "@/lib/server/chat";
 import { db } from "@/lib/server/db";
+import type { ChatMessageRow } from "@/lib/server/db-types";
 import { getSession, replyError } from "@/lib/server/session";
 
 export const dynamic = "force-dynamic";
+
+function parseAfterId(raw: string | null): number {
+  if (!raw || !/^\d+$/.test(raw)) return 0;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) ? n : 0;
+}
 
 export async function GET(req: NextRequest) {
   const session = getSession(req);
   const sp = req.nextUrl.searchParams;
   const tripId = sp.get("tripId");
-  const afterIdRaw = sp.get("afterId") ?? req.headers.get("last-event-id");
-  const initialAfterId = afterIdRaw && /^\d+$/.test(afterIdRaw) ? Number(afterIdRaw) : 0;
+  const initialAfterId = parseAfterId(sp.get("afterId") ?? req.headers.get("last-event-id"));
 
   try {
     const { trip, me } = await requireMember(tripId, session.uid);
@@ -21,12 +27,17 @@ export async function GET(req: NextRequest) {
     let channel: ReturnType<ReturnType<typeof db>["channel"]> | null = null;
     let pingTimer: ReturnType<typeof setInterval> | null = null;
     let maxTimer: ReturnType<typeof setTimeout> | null = null;
+    let onAbort: (() => void) | null = null;
 
     const cleanup = () => {
       if (closed) return;
       closed = true;
       if (pingTimer) clearInterval(pingTimer);
       if (maxTimer) clearTimeout(maxTimer);
+      if (onAbort) {
+        req.signal.removeEventListener("abort", onAbort);
+        onAbort = null;
+      }
       if (channel) {
         void db().removeChannel(channel);
         channel = null;
@@ -47,14 +58,15 @@ export async function GET(req: NextRequest) {
           }
         };
 
-        req.signal.addEventListener("abort", () => {
+        onAbort = () => {
           cleanup();
           try {
             controller.close();
           } catch {
             // already closed
           }
-        });
+        };
+        req.signal.addEventListener("abort", onAbort, { once: true });
 
         channel = db()
           .channel(`trip_chat_${trip.id}_${crypto.randomUUID()}`)
@@ -62,7 +74,8 @@ export async function GET(req: NextRequest) {
             "postgres_changes",
             { event: "INSERT", schema: "public", table: "trip_messages", filter: `trip_id=eq.${trip.id}` },
             (payload) => {
-              const dto = mapMessageRow(payload.new, me.id);
+              const row = payload.new as ChatMessageRow;
+              const dto = mapMessageRow(row, me.id);
               send("message", dto, dto.id);
             },
           )

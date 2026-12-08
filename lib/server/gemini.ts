@@ -159,6 +159,11 @@ async function callGeminiJson<T>(
         },
       );
       if (!res.ok) {
+        // Invalid/rejected API key fails fast instead of burning latency across fallback models.
+        if (res.status === 401 || res.status === 403) {
+          lastError = new Error(`gemini ${model} auth error ${res.status}`);
+          break;
+        }
         // Retry fallback models on unavailable/deprecated/overloaded/rate-limit statuses.
         if (res.status === 404 || res.status === 429 || res.status === 503) {
           lastError = new Error(`gemini ${model} returned ${res.status}`);
