@@ -37,4 +37,15 @@ describe("analysis", () => {
     expect(an.perPerson.reduce((s, p) => s + p.consumed, 0)).toBe(1500);
     expect(dayKey("2026-12-04T23:30:00+05:30")).toBe("2026-12-04");
   });
+
+  it("retains pre-booked out-of-range expenses and caps zero-fill span at 120 days", () => {
+    const ex = [
+      { id: "1", amountMinor: 2500, paidBy: "a", shares: splitEqual(2500, ["a", "b"]), category: "stay", expenseDate: "2026-01-01T12:00:00+05:30" },
+    ];
+    const bal = computeBalances(["a", "b"], ex);
+    const an = buildAnalysis(ex, bal, { a: "A", b: "B" }, "2026-02-01", "2026-12-31");
+    expect(an.totalMinor).toBe(2500);
+    expect(an.byDay[0]).toEqual({ day: "2026-01-01", amountMinor: 2500, label: "Day -30" });
+    expect(an.byDay.length).toBe(122); // 1 out-of-range + 121 zero-filled days
+  });
 });

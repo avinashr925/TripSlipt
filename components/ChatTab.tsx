@@ -56,14 +56,25 @@ export function ChatTab({
     setShowJump(false);
   }, []);
 
+  const appendIncoming = useCallback(
+    (incoming: ChatMessageDTO[]) => {
+      if (incoming.length === 0) return;
+      setMessages((prev) => mergeMessages(prev ?? [], incoming));
+      const latest = incoming[incoming.length - 1];
+      if (latest) lastIdRef.current = Math.max(lastIdRef.current, latest.id);
+      if (nearBottomRef.current) requestAnimationFrame(() => scrollToBottom(true));
+      else setShowJump(true);
+    },
+    [scrollToBottom],
+  );
+
   const fetchInitial = useCallback(async () => {
     try {
       const res = await api<ChatListResponse>(`/api/chat?tripId=${tripId}&limit=40`);
       setMessages((prev) => mergeMessages(prev ?? [], res.messages));
       setHasMore(res.hasMore);
-      if (res.messages.length) {
-        lastIdRef.current = Math.max(lastIdRef.current, res.messages[res.messages.length - 1]!.id);
-      }
+      const latest = res.messages[res.messages.length - 1];
+      if (latest) lastIdRef.current = Math.max(lastIdRef.current, latest.id);
       setError(null);
       requestAnimationFrame(() => scrollToBottom(false));
     } catch (e) {
@@ -77,20 +88,12 @@ export function ChatTab({
       const params = new URLSearchParams({ tripId, limit: "100" });
       if (lastIdRef.current > 0) params.set("afterId", String(lastIdRef.current));
       const res = await api<ChatListResponse>(`/api/chat?${params.toString()}`);
-      if (res.messages.length > 0) {
-        setMessages((prev) => mergeMessages(prev ?? [], res.messages));
-        lastIdRef.current = Math.max(lastIdRef.current, res.messages[res.messages.length - 1]!.id);
-        if (nearBottomRef.current) {
-          requestAnimationFrame(() => scrollToBottom(true));
-        } else {
-          setShowJump(true);
-        }
-      }
+      appendIncoming(res.messages);
       setError(null);
     } catch {
       // keep existing messages; status pill handles degraded state
     }
-  }, [tripId, scrollToBottom]);
+  }, [tripId, appendIncoming]);
 
   useEffect(() => {
     const t = setTimeout(() => { void fetchInitial(); }, 0);
@@ -118,14 +121,8 @@ export function ChatTab({
         if (closed) return;
         try {
           const msg = JSON.parse((ev as MessageEvent).data) as ChatMessageDTO;
-          setMessages((prev) => mergeMessages(prev ?? [], [msg]));
-          lastIdRef.current = Math.max(lastIdRef.current, msg.id);
+          appendIncoming([msg]);
           setConnState("live");
-          if (nearBottomRef.current) {
-            requestAnimationFrame(() => scrollToBottom(true));
-          } else {
-            setShowJump(true);
-          }
         } catch {
           // ignore malformed event
         }
@@ -149,11 +146,8 @@ export function ChatTab({
     };
 
     connect();
-    // Resilient fallback poll every 4s in case SSE is buffered or reconnecting
     pollTimer = setInterval(() => {
-      if (document.visibilityState === "visible") {
-        void fetchNewer();
-      }
+      if (document.visibilityState === "visible") void fetchNewer();
     }, 4000);
 
     const onVisible = () => {
@@ -170,16 +164,16 @@ export function ChatTab({
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", fetchNewer);
     };
-  }, [tripId, fetchNewer, scrollToBottom]);
+  }, [tripId, fetchNewer, appendIncoming]);
 
   const loadOlder = async () => {
-    if (!messages || messages.length === 0 || loadingOlder) return;
+    const oldest = messages?.[0];
+    if (!oldest || loadingOlder) return;
     setLoadingOlder(true);
-    const oldestId = messages[0]!.id;
     const el = listRef.current;
     const prevHeight = el?.scrollHeight ?? 0;
     try {
-      const res = await api<ChatListResponse>(`/api/chat?tripId=${tripId}&beforeId=${oldestId}&limit=40`);
+      const res = await api<ChatListResponse>(`/api/chat?tripId=${tripId}&beforeId=${oldest.id}&limit=40`);
       setMessages((prev) => mergeMessages(res.messages, prev ?? []));
       setHasMore(res.hasMore);
       requestAnimationFrame(() => {
@@ -203,10 +197,8 @@ export function ChatTab({
         body: JSON.stringify({ tripId, message: text }),
       });
       setDraft("");
-      setMessages((prev) => mergeMessages(prev ?? [], [created]));
-      lastIdRef.current = Math.max(lastIdRef.current, created.id);
       nearBottomRef.current = true;
-      requestAnimationFrame(() => scrollToBottom(true));
+      appendIncoming([created]);
     } catch (e) {
       setSendError((e as Error).message || "Could not send message.");
     } finally {
@@ -230,28 +222,28 @@ export function ChatTab({
           <p className="text-xs text-slate-500">Group conversation &amp; trip updates.</p>
         </div>
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600">
-            <span className={`h-2 w-2 rounded-full ${connState === "live" ? "bg-emerald-500" : connState === "connecting" ? "bg-indigo-400" : "bg-amber-500"}`} />
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600" role="status">
+            <span className={`h-2 w-2 rounded-full ${connState === "live" ? "bg-emerald-500" : connState === "connecting" ? "bg-indigo-400" : "bg-amber-500"}`} aria-hidden="true" />
             {connState === "live" ? "Live" : connState === "connecting" ? "Connecting" : "Reconnecting"}
           </span>
           <button
             type="button"
-            onClick={() => fetchNewer()}
+            onClick={() => void fetchNewer()}
             aria-label="Refresh chat"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             <RefreshCw className="h-4 w-4" />
           </button>
         </div>
       </div>
 
-      {error && <ErrorBox message={error} onRetry={fetchInitial} />}
+      {error && <ErrorBox message={error} onRetry={() => void fetchInitial()} />}
 
       <Card className="relative flex h-[56dvh] min-h-[340px] flex-col overflow-hidden !p-0">
         <div ref={listRef} onScroll={onScroll} className="flex-1 space-y-3 overflow-y-auto p-3.5">
           {hasMore && (
             <div className="flex justify-center">
-              <Button size="sm" variant="secondary" loading={loadingOlder} onClick={loadOlder}>
+              <Button size="sm" variant="secondary" loading={loadingOlder} onClick={() => void loadOlder()}>
                 Load earlier messages
               </Button>
             </div>
@@ -269,22 +261,23 @@ export function ChatTab({
             </div>
           ) : (
             messages.map((m) => {
+              const targetTab = m.meta?.tab;
               if (m.kind === "system") {
                 return (
                   <div key={m.id} className="flex flex-col items-center gap-1 py-1 text-center">
                     <div className="inline-flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600">
                       <span>{m.message}</span>
-                      {m.meta?.tab && onNavigateTab && (
+                      {targetTab && onNavigateTab && (
                         <button
                           type="button"
-                          onClick={() => onNavigateTab(m.meta!.tab!)}
+                          onClick={() => onNavigateTab(targetTab)}
                           className="inline-flex items-center gap-0.5 font-semibold text-indigo-700 hover:underline"
                         >
-                          {TAB_LABELS[m.meta.tab]} <ArrowUpRight className="h-3 w-3" />
+                          {TAB_LABELS[targetTab]} <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
                         </button>
                       )}
                     </div>
-                    <span className="text-[10px] text-slate-400">{formatDateTime(m.createdAt)}</span>
+                    <span className="text-[10px] text-slate-500">{formatDateTime(m.createdAt)}</span>
                   </div>
                 );
               }
@@ -293,8 +286,8 @@ export function ChatTab({
                 <div key={m.id} className={`flex items-end gap-2 ${m.isMe ? "flex-row-reverse" : ""}`}>
                   {!m.isMe && <Avatar name={m.senderName} size={28} />}
                   <div className={`max-w-[82%] space-y-0.5 ${m.isMe ? "items-end text-right" : "items-start"}`}>
-                    <p className="px-1 text-[11px] font-medium text-slate-500">
-                      {m.isMe ? "You" : m.senderName} · <span className="font-normal text-slate-400">{formatDateTime(m.createdAt)}</span>
+                    <p className="px-1 text-[11px] font-medium text-slate-600">
+                      {m.isMe ? "You" : m.senderName} · <span className="font-normal text-slate-500">{formatDateTime(m.createdAt)}</span>
                     </p>
                     <div
                       className={`whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-left text-sm leading-relaxed ${
@@ -318,7 +311,7 @@ export function ChatTab({
             onClick={() => scrollToBottom(true)}
             className="absolute bottom-20 right-4 inline-flex items-center gap-1 rounded-full bg-slate-900/85 px-3 py-1.5 text-xs font-medium text-white shadow-lg"
           >
-            <ArrowDown className="h-3.5 w-3.5" /> New messages
+            <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" /> New messages
           </button>
         )}
 
@@ -329,7 +322,7 @@ export function ChatTab({
           }}
           className="border-t border-slate-200 bg-white p-2.5"
         >
-          {sendError && <p className="mb-1.5 text-xs text-rose-700">{sendError}</p>}
+          {sendError && <p className="mb-1.5 text-xs text-rose-700" role="alert">{sendError}</p>}
           <div className="flex items-end gap-2">
             <textarea
               rows={1}
