@@ -70,6 +70,7 @@ create table if not exists expenses (
   updated_at timestamptz not null default now()
 );
 create index if not exists expenses_trip_idx on expenses(trip_id, expense_date);
+create index if not exists expenses_paid_by_idx on expenses(paid_by);
 
 create table if not exists expense_shares (
   expense_id uuid not null references expenses(id) on delete cascade,
@@ -78,6 +79,7 @@ create table if not exists expense_shares (
   admin_override boolean not null default false,
   primary key (expense_id, member_id)
 );
+create index if not exists expense_shares_member_idx on expense_shares(member_id);
 
 create table if not exists activity_log (
   id bigserial primary key,
